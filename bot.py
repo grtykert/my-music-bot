@@ -2330,13 +2330,21 @@ def _recognize_video_audio_query(video_url):
     shutil.rmtree(workdir, ignore_errors=True)
 def _is_generic_music_label(value):
   value = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
-  value = re.sub(r"\s*[-–—]\s*.*$", "", value)
-  value = re.sub(r"\s+by\s+.*$", "", value)
   generic_labels = (
-    "original sound", "original audio", "original music", "promoted music",
-    "unknown", "неизвестный звук", "оригинальный звук", "исходный звук",
+    "original sound", "original audio", "original audio recording", "original music",
+    "promoted music", "unknown", "неизвестный звук", "неизвестная аудиозапись",
+    "оригинальный звук", "исходный звук", "оригінальний звук",
+    "оригінальний аудіозапис", "оригінальне аудіо", "оригінальна аудіодоріжка",
+    "невідомий звук", "невідомий аудіозапис", "власний звук",
   )
-  return any(value == label or value.startswith(label + " ") for label in generic_labels)
+  # TikTok may put the creator name before a generic localized sound label,
+  # e.g. "Aerith - оригінальний аудіозапис". Check each side of separators.
+  parts = re.split(r"\s*[-–—|]\s*", value)
+  for part in parts:
+    part = re.sub(r"\s+by\s+.*$", "", part).strip()
+    if any(part == label or part.startswith(label + " ") for label in generic_labels):
+      return True
+  return False
 def _walk_json_objects(root, max_nodes=12000):
   stack = [root]
   visited = 0
@@ -3378,8 +3386,16 @@ def search_music_by_query(message, query, user_id, page=1, is_new=False, is_filt
       sid = store_tracks(tracks)
       markup = InlineKeyboardMarkup(row_width=1)
       for i, track in enumerate(tracks):
-        title = track["title"][:35]
-        markup.add(InlineKeyboardButton(text=f"🎵 {i+1}. {title}", callback_data=f"dl_{sid}_{i}"))
+        prefix = f"🎵 {i+1}. "
+        title = str(track.get("title") or "Без названия").strip()
+        max_title_length = max(12, 60 - len(prefix))
+        if len(title) > max_title_length:
+          shortened = title[:max_title_length - 1].rstrip()
+          word_boundary = shortened.rsplit(" ", 1)[0] if " " in shortened else shortened
+          if len(word_boundary) >= max_title_length // 2:
+            shortened = word_boundary
+          title = shortened.rstrip(" -–—|,.;:") + "…"
+        markup.add(InlineKeyboardButton(text=f"{prefix}{title}", callback_data=f"dl_{sid}_{i}"))
       nav_buttons = []
       if is_random:
         nav_buttons.append(InlineKeyboardButton(
