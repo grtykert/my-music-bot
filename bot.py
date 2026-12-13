@@ -1,5 +1,4 @@
 import os
-import asyncio
 import re
 import sys
 import shutil
@@ -22,15 +21,12 @@ import time
 import json
 import random
 import subprocess
+import mimetypes
+import requests
 import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
-try:
-  from shazamio import Shazam
-except Exception as _shazam_import_error:
-  Shazam = None
-  print(f"⚠️ Shazam-распознавание недоступно: {_shazam_import_error}")
 import static_ffmpeg
 static_ffmpeg.add_paths()
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2208,37 +2204,40 @@ def _download_tiktok_api_audio_sample(video_url, workdir):
       audio_file.write(raw)
     return sample_path
   except Exception as e:
-    print(f"[TIKTOK API] Не удалось получить аудиофрагмент для Shazam: {e!r}")
+    print(f"[TIKTOK API] Не удалось получить аудиофрагмент для распознавания: {e!r}")
     return None
-def _shazam_result_query(result):
-  track = result.get("track") if isinstance(result, dict) else getattr(result, "track", None)
-  if not track:
+def _audd_result_query(payload):
+  if not isinstance(payload, dict):
     return ""
-  def field(obj, name):
-    return obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
-  title = str(field(track, "title") or "").strip()
-  artist = str(field(track, "subtitle") or field(track, "artist") or "").strip()
+  result = payload.get("result")
+  if not isinstance(result, dict):
+    return ""
+  title = str(result.get("title") or result.get("track") or "").strip()
+  artist = str(result.get("artist") or result.get("artist_name") or "").strip()
   if not title or _is_generic_music_label(title):
     return ""
-  return f"{artist} - {title}".strip(" -") if artist else title
-def _split_audio_sample_for_shazam(sample_path, workdir):
+  if artist and not _is_generic_music_label(artist):
+    return f"{artist} - {title}"[:180]
+  return title[:180]
+def _split_audio_sample_for_recognition(sample_path, workdir):
   ffmpeg_path = shutil.which("ffmpeg")
   if not ffmpeg_path or not sample_path or not os.path.exists(sample_path):
     return [sample_path] if sample_path and os.path.exists(sample_path) else []
   samples = []
   for index, offset in enumerate((0, 9, 18), start=1):
-    output_path = os.path.join(workdir, f"shazam_window_{index}.mp3")
+    output_path = os.path.join(workdir, f"recognition_window_{index}.mp3")
     command = [ffmpeg_path, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-ss", str(offset), "-i", sample_path, "-t", "12", "-vn", "-ac", "1", "-ar", "44100", "-codec:a", "libmp3lame", "-q:a", "5", output_path]
     try:
       result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False)
       if result.returncode == 0 and os.path.isfile(output_path) and os.path.getsize(output_path) > 4000:
         samples.append(output_path)
     except Exception as e:
-      print(f"Не удалось подготовить окно аудио для Shazam ({offset}s): {e!r}")
+      print(f"Не удалось подготовить окно аудио для распознавания ({offset}s): {e!r}")
   return samples or [sample_path]
 def _recognize_video_audio_query(video_url):
-  if Shazam is None:
-    print("Shazam не установлен — перехожу к музыкальным метаданным видео")
+  api_token = os.environ.get("AUDD_API_TOKEN", "").strip()
+  if not api_token:
+    print("[AUDD] Не задан AUDD_API_TOKEN; аудиораспознавание пропущено")
     return ""
   expanded_url = _expand_short_video_url(video_url)
   workdir = tempfile.mkdtemp(prefix="video_music_recognition_")
@@ -2287,44 +2286,51 @@ def _recognize_video_audio_query(video_url):
         print("yt-dlp не сохранил аудиофрагмент")
         return ""
       sample_path = max(media_files, key=os.path.getsize)
-    sample_paths = _split_audio_sample_for_shazam(sample_path, workdir)
+    sample_paths = _split_audio_sample_for_recognition(sample_path, workdir)
     if not sample_paths:
-      print("Не удалось подготовить аудио для распознавания")
+      print("[AUDD] Не удалось подготовить аудио для распознавания")
       return ""
-    async def recognize_samples():
-      async with Shazam() as shazam:
-        for index, current_sample in enumerate(sample_paths, start=1):
-          try:
-            try:
-              recognition = shazam.recognize(current_sample, max_skew=1e-3)
-            except TypeError:
-              recognition = shazam.recognize(current_sample)
-            result = await asyncio.wait_for(recognition, timeout=12)
-            recognized_query = _shazam_result_query(result)
-            if recognized_query:
-              return recognized_query
-          except TypeError:
-            try:
-              result = await asyncio.wait_for(shazam.recognize(current_sample), timeout=12)
-              recognized_query = _shazam_result_query(result)
-              if recognized_query:
-                return recognized_query
-            except Exception as e:
-              print(f"Ошибка распознавания Shazam в окне {index}: {e!r}")
-          except asyncio.TimeoutError:
-            print(f"Shazam не ответил для окна {index} за 12 секунд")
-          except Exception as e:
-            print(f"Ошибка распознавания Shazam в окне {index}: {e!r}")
-      return ""
-    print(f"🎵 Распознаю музыку через Shazam ({len(sample_paths)} фрагм.)...")
-    recognized_query = asyncio.run(recognize_samples())
-    if recognized_query:
-      print(f"Shazam распознал музыку по звуку: {recognized_query}")
-      return recognized_query
-    print("Shazam не подтвердил композицию ни в одном аудиофрагменте")
+    # Standard AudD recognition processes a short excerpt. The first two
+    # overlapping 12-second windows cover up to 21 seconds without excessive calls.
+    candidate_samples = sample_paths[:2]
+    print(f"🎵 [AUDD] Проверяю аудио ({len(candidate_samples)} фрагм.)...")
+    for index, current_sample in enumerate(candidate_samples, start=1):
+      try:
+        sample_size = os.path.getsize(current_sample)
+        if sample_size > 10 * 1024 * 1024:
+          print(f"[AUDD] Фрагмент {index} больше лимита 10 МБ — пропускаю")
+          continue
+        content_type = mimetypes.guess_type(current_sample)[0] or "application/octet-stream"
+        with open(current_sample, "rb") as audio_file:
+          response = requests.post(
+            "https://api.audd.io/",
+            data={"api_token": api_token, "method": "recognize"},
+            files={"file": (os.path.basename(current_sample), audio_file, content_type)},
+            timeout=(5, 20),
+          )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("status") != "success":
+          error = payload.get("error", "неизвестная ошибка") if isinstance(payload, dict) else "неверный JSON"
+          print(f"[AUDD] API вернул ошибку: {error}")
+          continue
+        recognized_query = _audd_result_query(payload)
+        if recognized_query:
+          print(f"[AUDD] Распознана композиция: {recognized_query}")
+          return recognized_query
+        print(f"[AUDD] Совпадение не найдено во фрагменте {index}")
+      except requests.Timeout as e:
+        print(f"[AUDD] Тайм-аут при распознавании фрагмента {index}: {e!r}")
+      except requests.RequestException as e:
+        print(f"[AUDD] Ошибка запроса для фрагмента {index}: {e!r}")
+      except (ValueError, TypeError) as e:
+        print(f"[AUDD] Некорректный ответ для фрагмента {index}: {e!r}")
+      except Exception as e:
+        print(f"[AUDD] Ошибка распознавания фрагмента {index}: {e!r}")
+    print("[AUDD] Не удалось определить композицию ни в одном фрагменте")
     return ""
   except Exception as e:
-    print(f"Не удалось распознать музыку по звуку видео: {e!r}")
+    print(f"[AUDD] Не удалось обработать аудио видео: {e!r}")
     return ""
   finally:
     shutil.rmtree(workdir, ignore_errors=True)
@@ -2933,16 +2939,16 @@ def unified_music_search(query, count=30):
     song_queries = []
     metadata_error = None
     recognized_query = ""
-    shazam_search_attempted = False
+    audio_recognition_attempted = False
     if is_tiktok:
-      shazam_search_attempted = True
+      audio_recognition_attempted = True
       recognized_query = _recognize_video_audio_query(video_url)
       if recognized_query:
-        print(f"[VIDEO SEARCH] Shazam распознал TikTok: {recognized_query}")
+        print(f"[VIDEO SEARCH] AudD распознал TikTok: {recognized_query}")
         recognized_tracks, recognized_errors = _search_video_query_variants([recognized_query], count)
         if recognized_tracks:
           print(
-            "[VIDEO SEARCH] Подтверждённые совпадения Shazam: "
+            "[VIDEO SEARCH] Подтверждённые совпадения AudD: "
             + "; ".join(
               f"{t.get('title', '')} — {t.get('uploader', '')} [{t.get('source', 'unknown')}]"
               for t in recognized_tracks[:5]
@@ -2950,7 +2956,7 @@ def unified_music_search(query, count=30):
           )
           return recognized_tracks[:count]
         if recognized_errors:
-          print(f"[VIDEO SEARCH] Поиск трека Shazam не удался: {recognized_errors[0]!r}")
+          print(f"[VIDEO SEARCH] Поиск трека AudD не удался: {recognized_errors[0]!r}")
     try:
       song_queries = _video_url_metadata_queries(video_url)
     except Exception as e:
@@ -2970,15 +2976,15 @@ def unified_music_search(query, count=30):
         return verified_tracks[:count]
       if search_errors:
         print(f"[VIDEO SEARCH] Поиск по метаданным завершился с ошибкой: {search_errors[0]!r}")
-    if not shazam_search_attempted:
-      shazam_search_attempted = True
+    if not audio_recognition_attempted:
+      audio_recognition_attempted = True
       recognized_query = _recognize_video_audio_query(video_url)
       if recognized_query:
-        print(f"[VIDEO SEARCH] Shazam распознал композицию: {recognized_query}")
+        print(f"[VIDEO SEARCH] AudD распознал композицию: {recognized_query}")
         recognized_tracks, recognized_errors = _search_video_query_variants([recognized_query], count)
         if recognized_tracks:
           print(
-            "[VIDEO SEARCH] Найдены совпадения Shazam: "
+            "[VIDEO SEARCH] Найдены совпадения AudD: "
             + "; ".join(
               f"{t.get('title', '')} — {t.get('uploader', '')} [{t.get('source', 'unknown')}]"
               for t in recognized_tracks[:5]
@@ -4235,6 +4241,10 @@ if __name__ == '__main__':
   print("🚀 Запуск бота...")
   print(f"📦 yt-dlp version: {YT_DLP_VERSION}")
   print("ℹ️ Для актуального парсинга TikTok используй yt-dlp 2026.11.23 или новее.")
+  if os.environ.get("AUDD_API_TOKEN", "").strip():
+    print("✅ AudD распознавание настроено.")
+  else:
+    print("⚠️ AudD отключён: добавь AUDD_API_TOKEN в переменные окружения.")
   try:
     bot.set_my_commands([
       telebot.types.BotCommand("app", "🎧 Открыть плеер"),
