@@ -250,6 +250,35 @@
     .modal-save { background:var(--accent-grad); color:white; }
 
     .lyrics-box { margin-top:12px; padding:14px; border-radius:14px; background:rgba(0,0,0,0.3); font-size:13px; line-height:1.6; white-space:pre-wrap; max-height:50vh; overflow-y:auto; color:var(--text); user-select:text; }
+    .lyrics-box .lrc-time { color:var(--muted); font-weight:700; }
+
+    /* ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА С СИНХРОНИЗАЦИЕЙ И АВТОПРОКРУТКОЙ */
+    .lyrics-sheet { position:fixed; inset:0; z-index:80; display:none; flex-direction:column; background:color-mix(in srgb,var(--bg) 94%,black); backdrop-filter:blur(16px); padding:calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
+    .lyrics-sheet.open { display:flex; }
+    .lyrics-sheet-head { display:flex; align-items:flex-start; gap:10px; }
+    .lyrics-sheet-meta { flex:1; min-width:0; }
+    .lyrics-sheet-title { display:block; font-size:15px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lyrics-sheet-artist { display:block; margin-top:2px; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lyrics-sheet-close { flex:0 0 auto; width:34px; height:34px; border:1px solid var(--line); border-radius:50%; background:transparent; color:var(--text); font-size:17px; line-height:1; cursor:pointer; }
+    .lyrics-sheet-body { flex:1; min-height:0; overflow-y:auto; padding:16px 4px; scroll-behavior:smooth; -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 13%,#000 85%,transparent 100%); mask-image:linear-gradient(180deg,transparent 0,#000 13%,#000 85%,transparent 100%); }
+    .lyrics-sheet-body .full-lyric-line { display:block; width:100%; margin:0; padding:7px 10px; border-radius:10px; color:var(--muted); opacity:.55; font-size:14px; line-height:1.45; font-weight:600; text-align:center; cursor:pointer; user-select:none; transition:color .2s ease,opacity .2s ease,transform .2s ease,font-size .2s ease; }
+    .lyrics-sheet-body .full-lyric-line:active { background:color-mix(in srgb,var(--text) 7%,transparent); }
+    .lyrics-sheet-body .full-lyric-line:focus { outline:none; }
+    .lyrics-sheet-body .full-lyric-line.active { color:var(--text); opacity:1; font-size:17px; font-weight:900; transform:scale(1.03); text-shadow:0 0 22px var(--glow); }
+    .lyrics-sheet-body .full-lyric-line.active .active-word { color:#ffc8ff; text-shadow:0 0 12px rgba(232,121,249,.65); }
+    .lyrics-sheet-body .full-lyric-spacer { display:block; height:34vh; }
+    .lyrics-sheet-status { color:var(--muted); font-size:13px; text-align:center; padding:22px 0; line-height:1.5; }
+    .lyrics-sheet-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; padding-top:10px; border-top:1px solid var(--line); }
+    .sync-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; border:1px solid var(--line); font-size:10.5px; font-weight:800; color:var(--muted); }
+    .sync-chip.exact { color:#7ee2a8; border-color:#7ee2a855; }
+    .sync-chip.approx { color:#f2c66d; border-color:#f2c66d55; }
+    .sync-shift { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:999px; }
+    .sync-shift button { width:28px; height:24px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:13px; font-weight:800; cursor:pointer; }
+    .sync-shift button:active { background:var(--accent-grad); color:white; }
+    .sync-shift .shift-value { min-width:52px; padding:0 2px; border:0; background:transparent; text-align:center; font-size:10.5px; font-weight:800; color:var(--muted); cursor:pointer; }
+    .player-lyrics .lyrics-placeholder { white-space:normal; opacity:.85; font-weight:600; }
+    .player-lyrics .lyrics-loading::after { content:''; display:inline-block; width:10px; height:10px; margin-left:6px; border:2px solid var(--muted); border-top-color:transparent; border-radius:50%; vertical-align:-1px; animation:lyricSpin .8s linear infinite; }
+    @keyframes lyricSpin { to { transform:rotate(360deg); } }
     .effect-btn { display:block; width:100%; text-align:left; padding:12px; margin-bottom:8px; border:1px solid var(--line); border-radius:12px; background:rgba(255,255,255,0.04); cursor:pointer; transition:0.15s; }
     .effect-btn:active { background:rgba(255,255,255,0.1); }
     .effect-btn small { color:var(--muted); }
@@ -541,6 +570,29 @@
     </div>
   </div>
 
+  <!-- ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА ПЕСНИ С СИНХРОНИЗАЦИЕЙ -->
+  <div class="lyrics-sheet" id="lyricsSheet" aria-hidden="true">
+    <div class="lyrics-sheet-head">
+      <button class="lyrics-sheet-close" id="lyricsSheetClose" type="button" aria-label="Закрыть текст песни">×</button>
+      <div class="lyrics-sheet-meta">
+        <span class="lyrics-sheet-title" id="lyricsSheetTitle">Текст песни</span>
+        <span class="lyrics-sheet-artist" id="lyricsSheetArtist"></span>
+      </div>
+      <button class="lyrics-sheet-close" id="lyricsSheetSync" type="button" aria-label="Включить или выключить автопрокрутку" title="Автопрокрутка">🎯</button>
+    </div>
+    <div class="lyrics-sheet-body" id="lyricsSheetBody">
+      <div class="lyrics-sheet-status" id="lyricsSheetStatus">Загрузка…</div>
+    </div>
+    <div class="lyrics-sheet-foot">
+      <span class="sync-chip" id="lyricSyncChip">—</span>
+      <span class="sync-shift" role="group" aria-label="Коррекция синхронизации">
+        <button type="button" id="lyricShiftMinus" aria-label="Текст раньше на 0.5 секунды">−</button>
+        <button type="button" class="shift-value" id="lyricShiftValue" title="Сбросить коррекцию">0.0 с</button>
+        <button type="button" id="lyricShiftPlus" aria-label="Текст позже на 0.5 секунды">+</button>
+      </span>
+    </div>
+  </div>
+
   <!-- МОДАЛЬНОЕ ОКНО СКАЧИВАНИЯ С АУДИОЭФФЕКТАМИ (FFMPEG) -->
   <div class="modal-backdrop" id="effectModal">
     <div class="modal-card">
@@ -648,6 +700,7 @@
         const percent = duration ? (current / duration) * 100 : 0;
         playerSeek.style.setProperty('--seek-progress', `${percent}%`);
         renderInlineLyrics();
+        renderLyricsSheet(false);
       }
 
       function streamUrl(track) {
@@ -689,16 +742,205 @@
         }
       }
 
-      function setInlineLyricsMessage(_message) {
+      // ================= ТЕКСТ ПЕСНИ: СИНХРОНИЗАЦИЯ, КОРРЕКЦИЯ, ПОЛНЫЙ РЕЖИМ =================
+      // inlineLyricLines/inlineLyricTimes — текст, показанный в плеере;
+      // lyricBaseLines/lyricBaseTimes — исходные метки с учётом растяжения под длительность
+      // аудиофайла; поверх них накладывается пользовательская поправка lyricShift.
+      let lyricBaseLines = [];
+      let lyricBaseTimes = [];
+      let lyricSyncQuality = 'none'; // none | exact | approx
+      let lyricConfirmed = false;    // запрашивали ли текст уже по реальной длительности аудио
+      let lyricFetchToken = 0;
+      let lyricShift = 0;
+      let lyricPendingRefine = null;
+      let lyricActiveIndex = -1;
+      let lyricUserScrolledAt = 0;
+      let lyricAutoScroll = true;
+      let lyricsSheetOpen = false;
+
+      function lyricShiftStorageKey() {
+        const track = state.nowPlaying || {};
+        return `lyricShift:${String(track.title || '').slice(0, 80)}:${String(track.uploader || '').slice(0, 60)}`;
+      }
+
+      function loadLyricShift() {
+        lyricShift = 0;
+        try {
+          const saved = Number(localStorage.getItem(lyricShiftStorageKey()));
+          if (Number.isFinite(saved) && Math.abs(saved) <= 15) lyricShift = saved;
+        } catch (_) {}
+        updateLyricShiftUI();
+      }
+
+      function saveLyricShift() {
+        try { localStorage.setItem(lyricShiftStorageKey(), String(lyricShift)); } catch (_) {}
+      }
+
+      function adjustLyricShift(delta) {
+        lyricShift = Math.round(Math.min(15, Math.max(-15, lyricShift + delta)) * 10) / 10;
+        lyricActiveIndex = -1;
+        saveLyricShift();
+        updateLyricShiftUI();
+        applyLyricShift();
+        renderInlineLyrics();
+        if (lyricsSheetOpen) renderLyricsSheet(true);
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+      }
+
+      function updateLyricShiftUI() {
+        const value = $('lyricShiftValue');
+        if (value) value.textContent = `${lyricShift > 0 ? '+' : ''}${lyricShift.toFixed(1)} с`;
+      }
+
+      function updateLyricSyncChip() {
+        const chip = $('lyricSyncChip');
+        if (!chip) return;
+        chip.classList.remove('exact', 'approx');
+        if (lyricSyncQuality === 'exact') {
+          chip.textContent = '✓ По меткам времени';
+          chip.classList.add('exact');
+        } else if (lyricSyncQuality === 'approx') {
+          chip.textContent = '~ Примерная синхронизация';
+          chip.classList.add('approx');
+        } else {
+          chip.textContent = 'Текст без меток времени';
+        }
+      }
+
+      function applyLyricShift() {
+        inlineLyricLines = lyricBaseLines.slice();
+        inlineLyricTimes = lyricBaseTimes.map(time => Math.max(0, time + lyricShift));
+      }
+
+      // Время старта строки с поправкой пользователя (для проверки попадания).
+      function adjustedLineTime(index) {
+        return (lyricBaseTimes[index] ?? 0) + lyricShift;
+      }
+
+      function estimateIntro(duration) {
+        // У «сырого» текста нет меток: даём запас на вступление по длительности трека.
+        if (!Number.isFinite(duration) || duration <= 0) return 4;
+        return Math.min(28, Math.max(3, duration * 0.11));
+      }
+
+      function distributePlainLines(lines, eventTimes, duration) {
+        const fallbackDuration = Number.isFinite(duration) && duration > 0 ? duration : 180;
+        let start = estimateIntro(fallbackDuration);
+        let end = fallbackDuration;
+        if (Array.isArray(eventTimes) && eventTimes.length === lines.length) {
+          const times = eventTimes.slice().sort((a, b) => a - b);
+          // Метки активности строк знают, когда текст реально звучит.
+          start = Math.max(0, times[0] - 0.5);
+          const lastLineAt = times[times.length - 1] ?? start;
+          end = Math.max(lastLineAt + 2.5, Math.min(fallbackDuration, lastLineAt + Math.max(6, (fallbackDuration - lastLineAt) * 0.5)));
+          if (end <= start) end = start + 1;
+        }
+        const weights = lines.map(line => Math.max(1, (line.match(/\S+/g) || []).length + (line.match(/[,;.!?]/g) || []).length * 0.4));
+        const totalWeight = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+        let elapsed = 0;
+        return weights.map(weight => {
+          const at = start + Math.max(0, end - start) * elapsed / totalWeight;
+          elapsed += weight;
+          return at;
+        });
+      }
+
+      function splitLyricText(text) {
+        let lines = String(text || '').split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
+        if (lines.length <= 1 && String(text || '').length > 90) {
+          lines = String(text).split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+          if (lines.length <= 1) {
+            const words = String(text).split(/\s+/);
+            lines = [];
+            for (let i = 0; i < words.length; i += 7) lines.push(words.slice(i, i + 7).join(' '));
+          }
+        }
+        return lines;
+      }
+
+      function currentAudioTime() {
+        const position = Number(audioPlayer.currentTime);
+        return Number.isFinite(position) && position > 0 ? position : 0;
+      }
+
+      function findLyricIndex(position) {
+        if (!lyricBaseTimes.length) return -1;
+        const firstAt = adjustedLineTime(0);
+        if (position < firstAt - 0.05) return -1;
+        let active = 0;
+        for (let i = 1; i < lyricBaseTimes.length; i += 1) {
+          if (position >= adjustedLineTime(i)) active = i;
+          else break;
+        }
+        return active;
+      }
+
+      function parseLrcTimestamps(lrcText) {
+        if (!lrcText) return [];
+        const offsetMatch = String(lrcText).match(/\[offset:\s*([+-]?\d+)\]/i);
+        const offset = offsetMatch ? Number(offsetMatch[1]) / 1000 : 0;
+        const pattern = /\[(\d{1,3}):(\d{1,2})(?:[.,](\d{1,3}))?\]/g;
+        const timed = [];
+        String(lrcText).replace(/\r/g, '').split('\n').forEach(rawLine => {
+          const stamps = [...rawLine.matchAll(pattern)];
+          const text = rawLine.replace(pattern, '').trim();
+          if (!text || !stamps.length) return;
+          stamps.forEach(stamp => {
+            const fraction = (stamp[3] || '0').padEnd(3, '0').slice(0, 3);
+            const seconds = Number(stamp[1]) * 60 + Number(stamp[2]) + Number(fraction) / 1000;
+            timed.push({ time: Math.max(0, seconds - offset), text });
+          });
+        });
+        timed.sort((a, b) => a.time - b.time);
+        const deduped = [];
+        timed.forEach(item => {
+          const previous = deduped[deduped.length - 1];
+          if (previous && Math.abs(previous.time - item.time) < 0.001 && previous.text === item.text) return;
+          deduped.push(item);
+        });
+        return deduped;
+      }
+
+      function setInlineLyricsMessage(message, loading = false) {
         inlineLyricLines = [];
         inlineLyricTimes = [];
-        $('inlineLyrics').dataset.approx = 'false';
-        $('inlineLyrics').replaceChildren();
+        lyricBaseLines = [];
+        lyricBaseTimes = [];
+        lyricSyncQuality = 'none';
+        lyricActiveIndex = -1;
+        const inlineBox = $('inlineLyrics');
+        inlineBox.replaceChildren();
+        inlineBox.dataset.approx = 'false';
+        if (message) {
+          const line = document.createElement('span');
+          line.className = `lyric-line lyrics-placeholder${loading ? ' lyrics-loading' : ''}`;
+          line.textContent = message;
+          inlineBox.append(line);
+        }
+        if (lyricsSheetOpen) renderLyricsSheet(true);
+      }
+
+      function renderLyricWords(text, lineElement, progress) {
+        const words = String(text).split(/(\s+)/);
+        const wordCount = words.filter(word => word.trim()).length;
+        const activeWord = wordCount > 0 ? Math.min(wordCount - 1, Math.floor(progress * wordCount)) : -1;
+        let wordIndex = 0;
+        words.forEach(word => {
+          if (!word.trim()) { lineElement.append(document.createTextNode(word)); return; }
+          const part = document.createElement('span');
+          part.textContent = word;
+          if (wordIndex === activeWord) part.className = 'active-word';
+          lineElement.append(part);
+          wordIndex += 1;
+        });
       }
 
       function renderInlineLyrics() {
         const box = $('inlineLyrics');
         if (!box || !inlineLyricLines.length) return;
+        const now = currentAudioTime();
+        const duration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
+          ? audioPlayer.duration : Number(state.nowPlaying?.duration) || 0;
         if (!inlineLyricTimes.length) {
           box.replaceChildren();
           inlineLyricLines.slice(0, 3).forEach(text => {
@@ -709,126 +951,287 @@
           });
           return;
         }
-        const duration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
-          ? audioPlayer.duration : Number(state.nowPlaying?.duration) || 0;
-        const progress = duration ? Math.min(1, Math.max(0, audioPlayer.currentTime / duration)) : 0;
-        let active;
-        let lineProgress;
-        if (inlineLyricTimes.length === inlineLyricLines.length && inlineLyricTimes.length) {
-          if (audioPlayer.currentTime < inlineLyricTimes[0]) {
-            box.replaceChildren();
-            const waiting = document.createElement('span');
-            waiting.className = 'lyrics-placeholder';
-            waiting.textContent = '♪';
-            box.append(waiting);
-            return;
-          }
-          active = 0;
-          for (let i = 1; i < inlineLyricTimes.length; i += 1) {
-            if (audioPlayer.currentTime >= inlineLyricTimes[i]) active = i;
-            else break;
-          }
-          const startAt = inlineLyricTimes[active];
-          const endAt = inlineLyricTimes[active + 1] ?? duration;
-          lineProgress = endAt > startAt
-            ? Math.min(1, Math.max(0, (audioPlayer.currentTime - startAt) / (endAt - startAt)))
-            : 0;
-        } else {
-          active = Math.min(inlineLyricLines.length - 1, Math.floor(progress * inlineLyricLines.length));
-          lineProgress = Math.min(1, Math.max(0, progress * inlineLyricLines.length - active));
+        if (now < inlineLyricTimes[0] - 0.05) {
+          box.replaceChildren();
+          const waitLeft = Math.max(0, inlineLyricTimes[0] - now);
+          const waiting = document.createElement('span');
+          waiting.className = 'lyrics-placeholder';
+          waiting.textContent = waitLeft >= 1.5
+            ? `🎤 Вступление · текст через ${formatClock(waitLeft)}`
+            : '♪ Текст начинается…';
+          box.append(waiting);
+          return;
         }
+        const active = findLyricIndex(now);
+        const startAt = inlineLyricTimes[active];
+        const endAt = inlineLyricTimes[active + 1] ?? (duration || startAt + 4);
+        const lineProgress = endAt > startAt
+          ? Math.min(1, Math.max(0, (now - startAt) / (endAt - startAt)))
+          : 0;
         box.replaceChildren();
         [active - 1, active, active + 1].forEach(index => {
           if (index < 0 || index >= inlineLyricLines.length) return;
           const line = document.createElement('span');
           line.className = `lyric-line${index === active ? ' active' : ''}`;
-          if (index === active) {
-            const words = inlineLyricLines[index].split(/(\s+)/);
-            const wordCount = words.filter(word => word.trim()).length;
-            const activeWord = Math.min(wordCount - 1, Math.floor(lineProgress * wordCount));
-            let wordIndex = 0;
-            words.forEach(word => {
-              if (!word.trim()) { line.append(document.createTextNode(word)); return; }
-              const part = document.createElement('span');
-              part.textContent = word;
-              if (wordIndex === activeWord) part.className = 'active-word';
-              line.append(part);
-              wordIndex += 1;
-            });
-          } else {
-            line.textContent = inlineLyricLines[index];
-          }
+          if (index === active) renderLyricWords(inlineLyricLines[index], line, lineProgress);
+          else line.textContent = inlineLyricLines[index];
           box.append(line);
         });
       }
 
-      async function loadInlineLyrics(track) {
-        inlineLyricsFor = track.url || '';
-        inlineLyricLines = [];
-        setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP');
-        if (!state.isVip) return;
-        try {
-          const result = await api(`/api/lyrics?title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.uploader || '')}&duration=${encodeURIComponent(track.duration || '')}&url=${encodeURIComponent(track.url || '')}`);
-          if (inlineLyricsFor !== (track.url || '') || state.nowPlaying?.url !== track.url) return;
-          const lyrics = String(result.lyrics || '').trim();
-          if (!lyrics || /не найден/i.test(lyrics)) {
-            setInlineLyricsMessage('Текст песни не найден');
-            return;
-          }
-          const syncedText = String(result.synced_lyrics || '');
-          const timedLines = [];
-          const timedPattern = /\[(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?\]/g;
-          syncedText.split(/\r?\n+/).forEach(rawLine => {
-            const stamps = [...rawLine.matchAll(timedPattern)];
-            const text = rawLine.replace(timedPattern, '').trim();
-            if (!text || !stamps.length) return;
-            stamps.forEach(stamp => {
-              const fraction = (stamp[3] || '0').padEnd(3, '0').slice(0, 3);
-              const seconds = Number(stamp[1]) * 60 + Number(stamp[2]) + Number(fraction) / 1000;
-              timedLines.push({ time: seconds, text });
-            });
+      // ---------- ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА ----------
+      function buildLyricsSheet() {
+        const body = $('lyricsSheetBody');
+        if (!body) return;
+        body.replaceChildren();
+        if (!inlineLyricLines.length) {
+          const status = document.createElement('div');
+          status.className = 'lyrics-sheet-status';
+          status.id = 'lyricsSheetStatus';
+          status.textContent = 'Загрузка текста…';
+          body.append(status);
+          return;
+        }
+        const topSpacer = document.createElement('div');
+        topSpacer.className = 'full-lyric-spacer';
+        body.append(topSpacer);
+        inlineLyricLines.forEach((text, index) => {
+          const line = document.createElement('div');
+          line.className = 'full-lyric-line';
+          line.setAttribute('role', 'button');
+          line.setAttribute('tabindex', '0');
+          line.dataset.index = String(index);
+          line.textContent = text;
+          line.addEventListener('click', () => seekToLyricLine(index));
+          line.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              seekToLyricLine(index);
+            }
           });
-          timedLines.sort((a, b) => a.time - b.time);
-          if (timedLines.length) {
-            inlineLyricLines = timedLines.map(line => line.text);
-            inlineLyricTimes = timedLines.map(line => line.time);
-            $('inlineLyrics').dataset.approx = 'false';
-            renderInlineLyrics();
-          } else {
-            let plainLines = lyrics.split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
-            if (plainLines.length <= 1 && lyrics.length > 90) {
-              plainLines = lyrics.split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
-              if (plainLines.length <= 1) {
-                const words = lyrics.split(/\s+/);
-                plainLines = [];
-                for (let i = 0; i < words.length; i += 7) plainLines.push(words.slice(i, i + 7).join(' '));
-              }
-            }
-            if (!plainLines.length) {
-              setInlineLyricsMessage('Текст песни не найден');
-              return;
-            }
-            inlineLyricLines = plainLines;
-            const duration = Number(track.duration) || Number(audioPlayer.duration) || 180;
-            // Synced LRCLIB lyrics above always use exact timestamps. Plain lyrics
-            // have no timing, so estimate a short instrumental intro from track
-            // length instead of starting them at 0 or applying one fixed delay.
-            const intro = Math.min(10, Math.max(2.5, duration * 0.04));
-            const weights = plainLines.map(line => Math.max(1, (line.match(/\S+/g) || []).length + (line.match(/[,;.!?]/g) || []).length * 0.4));
-            const totalWeight = weights.reduce((sum, weight) => sum + weight, 0) || 1;
-            let elapsedWeight = 0;
-            inlineLyricTimes = weights.map(weight => {
-              const start = intro + Math.max(0, duration - intro) * elapsedWeight / totalWeight;
-              elapsedWeight += weight;
-              return start;
-            });
-            $('inlineLyrics').dataset.approx = 'true';
-            renderInlineLyrics();
-          }
-        } catch (_) {
-          if (inlineLyricsFor === (track.url || '')) setInlineLyricsMessage('Не удалось загрузить текст песни');
+          body.append(line);
+        });
+        const bottomSpacer = document.createElement('div');
+        bottomSpacer.className = 'full-lyric-spacer';
+        body.append(bottomSpacer);
+      }
+
+      function seekToLyricLine(index) {
+        if (!inlineLyricTimes.length || index < 0) return;
+        const target = Math.max(0, inlineLyricTimes[index] + 0.05);
+        try { audioPlayer.currentTime = target; } catch (_) {}
+        lyricActiveIndex = -1;
+        lyricUserScrolledAt = 0;
+        renderLyricsSheet(true);
+        updatePlayerControls();
+      }
+
+      function renderLyricsSheet(force) {
+        if (!lyricsSheetOpen) return;
+        const body = $('lyricsSheetBody');
+        if (!body) return;
+        if (!inlineLyricLines.length || !inlineLyricTimes.length) {
+          const status = $('lyricsSheetStatus');
+          if (status) status.textContent = 'Текст без меток времени: синхронизация недоступна.';
+          return;
+        }
+        const now = currentAudioTime();
+        const active = findLyricIndex(now);
+        if (!force && active === lyricActiveIndex) return;
+        lyricActiveIndex = active;
+        body.querySelectorAll('.full-lyric-line').forEach(line => line.classList.remove('active'));
+        if (active < 0) return;
+        const activeLine = body.querySelector(`.full-lyric-line[data-index="${active}"]`);
+        if (!activeLine) return;
+        activeLine.classList.add('active');
+        if (lyricAutoScroll && (force || performance.now() - lyricUserScrolledAt > 3500)) {
+          activeLine.scrollIntoView({ block: 'center', behavior: force ? 'auto' : 'smooth' });
         }
       }
+
+      function bindLyricsSheetControls() {
+        $('lyricsSheetClose').addEventListener('click', closeLyricsSheet);
+        $('lyricShiftMinus').addEventListener('click', () => {
+          if (!inlineLyricTimes.length) { notify('Текст без меток времени — коррекция недоступна.'); return; }
+          adjustLyricShift(-0.5);
+        });
+        $('lyricShiftPlus').addEventListener('click', () => {
+          if (!inlineLyricTimes.length) { notify('Текст без меток времени — коррекция недоступна.'); return; }
+          adjustLyricShift(0.5);
+        });
+        $('lyricShiftValue').addEventListener('click', () => {
+          lyricShift = 0;
+          saveLyricShift();
+          updateLyricShiftUI();
+          applyLyricShift();
+          renderInlineLyrics();
+          renderLyricsSheet(true);
+        });
+        $('lyricsSheetSync').addEventListener('click', () => {
+          lyricAutoScroll = !lyricAutoScroll;
+          $('lyricsSheetSync').style.opacity = lyricAutoScroll ? '1' : '.45';
+          renderLyricsSheet(true);
+          notify(lyricAutoScroll ? 'Автопрокрутка включена' : 'Автопрокрутка выключена');
+        });
+        $('lyricsSheetBody').addEventListener('scroll', handleLyricsPanelScroll, { passive: true });
+        const inlineBox = $('inlineLyrics');
+        if (inlineBox) inlineBox.addEventListener('click', () => {
+          if (!state.nowPlaying) return;
+          if (inlineLyricLines.length) openLyricsSheet();
+        });
+      }
+
+      function openLyricsSheet() {
+        if (!state.nowPlaying) { notify('Сначала включи трек.'); return; }
+        if (!state.isVip) {
+          notify('👑 Тексты песен доступны только с VIP!');
+          showScreen('vip');
+          return;
+        }
+        lyricsSheetOpen = true;
+        $('lyricsSheet').classList.add('open');
+        $('lyricsSheet').setAttribute('aria-hidden', 'false');
+        $('lyricsSheetTitle').textContent = state.nowPlaying.title || 'Текст песни';
+        $('lyricsSheetArtist').textContent = state.nowPlaying.uploader || '';
+        lyricActiveIndex = -1;
+        buildLyricsSheet();
+        updateLyricSyncChip();
+        updateLyricShiftUI();
+        renderLyricsSheet(true);
+      }
+
+      function closeLyricsSheet() {
+        lyricsSheetOpen = false;
+        $('lyricsSheet').classList.remove('open');
+        $('lyricsSheet').setAttribute('aria-hidden', 'true');
+      }
+
+      function handleLyricsPanelScroll() {
+        const body = $('lyricsSheetBody');
+        if (!body) return;
+        lyricUserScrolledAt = performance.now();
+      }
+
+      async function loadInlineLyrics(track, extra = {}) {
+        lyricFetchToken += 1;
+        const token = lyricFetchToken;
+        inlineLyricsFor = track.url || '';
+        lyricConfirmed = false;
+        loadLyricShift();
+        setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP', state.isVip);
+        if (!state.isVip) return;
+        await fetchLyricsForTrack(track, token, extra.confirmDuration);
+      }
+
+      async function fetchLyricsForTrack(track, token, confirmWithDuration = false) {
+        const query = new URLSearchParams({
+          title: track.title || '',
+          artist: track.uploader || '',
+          duration: track.duration != null ? String(track.duration) : '',
+          url: track.url || '',
+          audio: confirmWithDuration ? String(Number(audioPlayer.duration) || 0) : '',
+          t: String(Date.now()),
+        });
+        try {
+          const result = await api(`/api/lyrics?${query.toString()}`);
+          if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+          const syncedText = String(result.synced_lyrics || '').trim();
+          const timedLines = parseLrcTimestamps(syncedText);
+          // «Сырой» текст: убираем служебные строки вида [Verse], [Chorus] и метки.
+          const plainFallback = String(result.lyrics || '').replace(/\r/g, '')
+            .split('\n')
+            .map(line => line.replace(/\[\d{1,3}:\d{1,2}(?:[.,]\d{1,3})?\]/g, '').trim())
+            .filter(line => line && !/^\[[^\]]{1,40}\]$/.test(line))
+            .join('\n')
+            .trim();
+          const hasLyrics = (plainFallback && !/не найден/i.test(plainFallback)) || timedLines.length > 0;
+          if (!hasLyrics) {
+            setInlineLyricsMessage('Текст песни не найден в базе');
+            return;
+          }
+          state.lastLyricsServedDuration = Number(result.synced_duration) || 0;
+          let renderedAny = false;
+          if (timedLines.length >= 4) {
+            renderSyncedLyrics(track, timedLines, Number(result.synced_duration) || 0);
+            renderedAny = true;
+          } else if (plainFallback) {
+            renderPlainLyrics(track, plainFallback);
+            renderedAny = true;
+          } else if (timedLines.length) {
+            renderSyncedLyrics(track, timedLines, Number(result.synced_duration) || 0);
+            renderedAny = true;
+          }
+          if (!renderedAny) {
+            setInlineLyricsMessage('Текст песни не найден в базе');
+            return;
+          }
+          // Первичный ответ пришёл без точной длительности аудио (она ещё не загрузилась)
+          // или версия текста «сдвинута» относительно файла — уточняем по реальной длительности.
+          maybeRefineLyricsWithAudioDuration(track, token, confirmWithDuration);
+        } catch (error) {
+          if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+          setInlineLyricsMessage(error.message || 'Не удалось загрузить текст песни');
+        }
+      }
+
+      function maybeRefineLyricsWithAudioDuration(track, token, alreadyConfirmed) {
+        if (alreadyConfirmed || lyricConfirmed) return;
+        const realDuration = Number(audioPlayer.duration);
+        if (!Number.isFinite(realDuration) || realDuration < 20) {
+          // Метаданные ещё не загрузились — попробуем повторно после loadedmetadata.
+          lyricPendingRefine = { track, token };
+          return;
+        }
+        const servedDuration = Number(state.lastLyricsServedDuration) || 0;
+        const servedKnown = Number.isFinite(servedDuration) && servedDuration > 0;
+        const drift = servedKnown ? Math.abs(servedDuration - realDuration) : 0;
+        if (lyricSyncQuality === 'approx' || !servedKnown || drift > Math.max(2, realDuration * 0.01)) {
+          lyricConfirmed = true;
+          fetchLyricsForTrack(track, token, true);
+        }
+      }
+
+      function renderSyncedLyrics(track, timedLines, sourceDuration) {
+        const realDuration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
+          ? audioPlayer.duration
+          : Number(track.duration) || 0;
+        let lines = timedLines.slice().sort((a, b) => a.time - b.time);
+        // Версия LRC могла быть снята с другой (radio edit / extended) версии:
+        // мягко растягиваем/сжимаем тайминги под длительность играющего файла.
+        if (sourceDuration > 0 && realDuration > 0) {
+          const ratio = realDuration / sourceDuration;
+          if (Number.isFinite(ratio) && ratio > 0.9 && ratio < 1.1 && Math.abs(ratio - 1) > 0.004) {
+            lines = lines.map(item => ({ time: item.time * ratio, text: item.text }));
+          }
+        }
+        lyricBaseLines = lines.map(item => item.text);
+        lyricBaseTimes = lines.map(item => item.time);
+        lyricSyncQuality = 'exact';
+        applyLyricShift();
+        lyricActiveIndex = -1;
+        $('inlineLyrics').dataset.approx = 'false';
+        renderInlineLyrics();
+        if (lyricsSheetOpen) { buildLyricsSheet(); updateLyricSyncChip(); renderLyricsSheet(true); }
+      }
+
+      function renderPlainLyrics(track, lyrics) {
+        const lines = splitLyricText(lyrics);
+        if (!lines.length) {
+          setInlineLyricsMessage('Текст песни не найден в базе');
+          return;
+        }
+        const duration = Number(track.duration) || Number(audioPlayer.duration) || 180;
+        lyricBaseLines = lines;
+        lyricBaseTimes = distributePlainLines(lines, null, duration);
+        lyricSyncQuality = 'approx';
+        applyLyricShift();
+        lyricActiveIndex = -1;
+        $('inlineLyrics').dataset.approx = 'true';
+        renderInlineLyrics();
+        if (lyricsSheetOpen) { buildLyricsSheet(); updateLyricSyncChip(); renderLyricsSheet(true); }
+      }
+
+
 
       async function playTrack(track, source = null) {
         if (!track || !track.url) { notify('Не удалось открыть этот трек.'); return; }
@@ -859,7 +1262,7 @@
         $('playerTrackArtist').textContent = track.uploader || 'Неизвестен';
         $('playerStatus').textContent = 'Подключаю аудио…';
         setPlayerCover(track.thumbnail);
-        loadInlineLyrics(track);
+        loadInlineLyrics(track, { confirmDuration: Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0 });
         playerDock.hidden = false;
         document.body.classList.add('has-player');
         audioPlayer.pause();
@@ -927,9 +1330,9 @@
         document.body.classList.remove('has-player');
         state.nowPlaying = null;
         inlineLyricsFor = '';
-        inlineLyricLines = [];
-        inlineLyricTimes = [];
-        setInlineLyricsMessage('Текст песни появится здесь');
+        lyricPendingRefine = null;
+        setInlineLyricsMessage('');
+        closeLyricsSheet();
         state.queueSource = null;
         playerStreamRejected = false;
       }
@@ -965,6 +1368,14 @@
       audioPlayer.addEventListener('loadedmetadata', () => {
         if (!validatePlayerDuration()) return;
         updatePlayerControls();
+        if (lyricPendingRefine) {
+          const pending = lyricPendingRefine;
+          lyricPendingRefine = null;
+          if (state.nowPlaying && pending.track.url === (state.nowPlaying.url || '') && inlineLyricsFor === (pending.track.url || '')) {
+            maybeRefineLyricsWithAudioDuration(pending.track, pending.token, false);
+          }
+        }
+        if (lyricsSheetOpen) renderLyricsSheet(true);
       });
       audioPlayer.addEventListener('durationchange', () => {
         if (!validatePlayerDuration()) return;
@@ -973,8 +1384,13 @@
       audioPlayer.addEventListener('play', () => {
         if (!validatePlayerDuration()) return;
         updatePlayerControls();
+        renderInlineLyrics();
+        renderLyricsSheet(true);
       });
-      audioPlayer.addEventListener('pause', updatePlayerControls);
+      audioPlayer.addEventListener('pause', () => {
+        updatePlayerControls();
+        renderLyricsSheet(true);
+      });
       audioPlayer.addEventListener('ended', () => {
         $('playerStatus').textContent = 'Трек завершён';
         updatePlayerControls();
@@ -1222,7 +1638,7 @@
         return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
       }
 
-      // ТЕКСТ ПЕСНИ (VIP)
+      // ТЕКСТ ПЕСНИ (VIP) — предпросмотр без запуска трека
       async function openLyrics(track) {
         if (!state.isVip) {
           notify('👑 Тексты песен доступны только с VIP!');
@@ -1233,8 +1649,31 @@
         $('lyricsBody').textContent = 'Ищу текст песни в базе...';
         $('lyricsModal').classList.add('open');
         try {
-          const res = await api(`/api/lyrics?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.uploader || '')}&duration=${encodeURIComponent(track.duration || '')}&url=${encodeURIComponent(track.url || '')}`);
-          $('lyricsBody').textContent = res.lyrics || 'Текст для этого трека не найден.';
+          const query = new URLSearchParams({
+            title: track.title || '', artist: track.uploader || '',
+            duration: track.duration != null ? String(track.duration) : '',
+            url: track.url || '', t: String(Date.now())
+          });
+          const res = await api(`/api/lyrics?${query.toString()}`);
+          const body = $('lyricsBody');
+          body.replaceChildren();
+          const synced = parseLrcTimestamps(String(res.synced_lyrics || ''));
+          if (synced.length >= 4) {
+            const note = document.createElement('div');
+            note.style.cssText = 'margin-bottom:8px;color:var(--muted);font-size:11px;';
+            note.textContent = '⏱ С метками времени — включи трек и нажми на текст в плеере для синхронизации.';
+            body.append(note);
+            synced.forEach(item => {
+              const row = document.createElement('div');
+              const time = document.createElement('span');
+              time.className = 'lrc-time';
+              time.textContent = `${formatClock(item.time)}  `;
+              row.append(time, document.createTextNode(item.text));
+              body.append(row);
+            });
+          } else {
+            body.textContent = res.lyrics || 'Текст для этого трека не найден.';
+          }
         } catch (e) {
           $('lyricsBody').textContent = e.message;
         }
@@ -1343,7 +1782,12 @@
         const lyricsBtn = document.createElement('button');
         lyricsBtn.className = 'track-action';
         lyricsBtn.textContent = '📜 Текст';
-        lyricsBtn.addEventListener('click', () => openLyrics(track));
+        lyricsBtn.addEventListener('click', () => {
+          // Если играет именно этот трек — открываем синхронный текст в полном режиме,
+          // иначе показываем предпросмотр текста из карточки.
+          if (state.nowPlaying && state.nowPlaying.url === track.url) openLyricsSheet();
+          else openLyrics(track);
+        });
 
         const download = document.createElement('button');
         download.className = 'track-action primary';
@@ -1538,6 +1982,7 @@
           }
         } catch (e) { if (!silent) notify(e.message); }
       }
+      bindLyricsSheetControls();
       loadAppData();
     })();
   </script>
