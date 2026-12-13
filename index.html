@@ -318,16 +318,19 @@
     .searchbox { background:rgba(255,255,255,.075); border-color:rgba(255,255,255,.17); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
     .genre { background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
 
-    .player-visual-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:center; gap:12px; }
-    .player-head { min-width:0; margin:0; justify-content:flex-end; }
-    .player-meta { min-width:0; }
+    .player-visual-row { display:grid; grid-template-columns:minmax(110px,.8fr) minmax(0,1.5fr); align-items:center; gap:14px; }
+    .player-head { min-width:0; margin:0; flex-direction:column; align-items:center; justify-content:flex-start; gap:8px; text-align:center; }
+    .player-meta { width:100%; min-width:0; text-align:center; }
+    .player-track-title { overflow:visible; white-space:normal; word-break:break-word; text-overflow:clip; line-height:1.25; }
+    .player-track-artist { display:block; margin-top:3px; color:var(--muted); font-size:11px; line-height:1.2; overflow-wrap:anywhere; }
+    .player-cover-wrap { flex-basis:64px; width:64px; height:64px; }
     .player-lyrics { min-width:0; min-height:64px; display:flex; flex-direction:column; justify-content:center; gap:3px; overflow:hidden; color:var(--muted); font-size:11px; line-height:1.35; }
     .player-lyrics .lyric-line { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.42; transition:opacity .22s ease,color .22s ease,transform .22s ease; }
     .player-lyrics .lyric-line.active { color:#fff; opacity:1; font-size:13px; font-weight:800; transform:translateX(3px); text-shadow:0 0 14px var(--glow); }
     .player-lyrics .active-word { color:#ffc8ff; text-shadow:0 0 12px rgba(232,121,249,.65); }
     .player-lyrics .lyrics-placeholder { color:var(--muted); }
     .player-main { margin-top:12px; }
-    @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; } .player-lyrics { font-size:10px; } .player-lyrics .lyric-line.active { font-size:12px; } .player-cover-wrap { flex-basis:42px; width:42px; height:42px; } }
+    @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(98px,.8fr) minmax(0,1.2fr); gap:8px; } .player-lyrics { font-size:10px; } .player-lyrics .lyric-line.active { font-size:12px; } .player-cover-wrap { flex-basis:56px; width:56px; height:56px; } }
 
     @media (max-width:380px) { .app { padding-left:14px; padding-right:14px; } .genre { padding:11px; } }
 
@@ -351,6 +354,7 @@
             </div>
             <div class="player-meta">
               <span class="player-track-title" id="playerTrackTitle">Сейчас играет</span>
+              <span class="player-track-artist" id="playerTrackArtist"></span>
               <span class="player-status" id="playerStatus">Готов к воспроизведению</span>
             </div>
             <div class="player-head-actions">
@@ -688,6 +692,14 @@
         let active;
         let lineProgress;
         if (inlineLyricTimes.length === inlineLyricLines.length && inlineLyricTimes.length) {
+          if (audioPlayer.currentTime < inlineLyricTimes[0]) {
+            box.replaceChildren();
+            const waiting = document.createElement('span');
+            waiting.className = 'lyrics-placeholder';
+            waiting.textContent = '♪';
+            box.append(waiting);
+            return;
+          }
           active = 0;
           for (let i = 1; i < inlineLyricTimes.length; i += 1) {
             if (audioPlayer.currentTime >= inlineLyricTimes[i]) active = i;
@@ -733,7 +745,7 @@
         setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP');
         if (!state.isVip) return;
         try {
-          const result = await api(`/api/lyrics?title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.uploader || '')}`);
+          const result = await api(`/api/lyrics?title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.uploader || '')}&duration=${encodeURIComponent(track.duration || '')}`);
           if (inlineLyricsFor !== (track.url || '') || state.nowPlaying?.url !== track.url) return;
           const lyrics = String(result.lyrics || '').trim();
           if (!lyrics || /не найден/i.test(lyrics)) {
@@ -757,13 +769,10 @@
           if (timedLines.length) {
             inlineLyricLines = timedLines.map(line => line.text);
             inlineLyricTimes = timedLines.map(line => line.time);
+            renderInlineLyrics();
           } else {
-            let lines = lyrics.split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
-            if (lines.length <= 1 && lyrics.length > 90) lines = lyrics.split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
-            inlineLyricLines = lines.length ? lines : [lyrics];
-            inlineLyricTimes = [];
+            setInlineLyricsMessage('Для этой песни нет текста с таймкодами');
           }
-          renderInlineLyrics();
         } catch (_) {
           if (inlineLyricsFor === (track.url || '')) setInlineLyricsMessage('Не удалось загрузить текст песни');
         }
@@ -794,7 +803,8 @@
 
         state.nowPlaying = track;
         playerStreamRejected = false;
-        $('playerTrackTitle').textContent = `${track.title || 'Без названия'} — ${track.uploader || 'Неизвестен'}`;
+        $('playerTrackTitle').textContent = track.title || 'Без названия';
+        $('playerTrackArtist').textContent = track.uploader || 'Неизвестен';
         $('playerStatus').textContent = 'Подключаю аудио…';
         setPlayerCover(track.thumbnail);
         loadInlineLyrics(track);
