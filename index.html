@@ -4211,6 +4211,52 @@ def handle_miniapp_stream(handler, query_params):
   except Exception as e:
     print(f"Ошибка получения аудиопотока: {e!r}")
     api_json(handler, 502, {"error": "Не удалось получить аудио из доступных источников."})
+def extract_soundcloud_description_lyrics(track_url):
+  safe_track = normalize_miniapp_track({"url": track_url, "source": "soundcloud"})
+  if not safe_track:
+    return None
+  try:
+    info = resolve_soundcloud_metadata(safe_track["url"])
+  except Exception as e:
+    print(f"Не удалось прочитать описание трека SoundCloud: {e!r}")
+    return None
+
+  direct = str(info.get("lyrics") or "").strip()
+  description = str(info.get("description") or "").strip()
+  for raw, is_direct in ((direct, True), (description, False)):
+    if not raw:
+      continue
+    text = re.sub(r"(?i)<br\s*/?>", "\n", raw)
+    text = re.sub(r"(?i)</p\s*>", "\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = unescape(text).replace("\r", "")
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.split("\n")]
+    lines = [line for line in lines if line and not re.match(r"https?://|www\.", line, re.I)]
+    text = "\n".join(lines).strip()
+    if not text:
+      continue
+
+    # В первую очередь используем явно размеченный блок Lyrics / Текст песни.
+    explicit = re.search(r"(?im)^(?:lyrics?|текст(?:\s+песни)?|слова)\s*:?\s*(.*)$", text)
+    if explicit:
+      body = explicit.group(1).strip()
+      after = text[explicit.end():].strip()
+      text = "\n".join(part for part in (body, after) if part)
+      text = re.split(r"(?im)^\s*(?:credits?|follow|подписывайтесь|ссылки)\s*:?\s*$", text)[0].strip()
+      if len(text) >= 40:
+        return text[:12000]
+      continue
+
+    if is_direct and len(text) >= 40:
+      return text[:12000]
+
+    # Описание без заголовка принимаем только если оно похоже на куплеты,
+    # а не на обычный абзац, рекламу или список ссылок.
+    word_count = len(re.findall(r"[\w’'-]+", text, re.UNICODE))
+    if len(lines) >= 7 and word_count >= 24 and max(map(len, lines)) <= 180:
+      return text[:12000]
+  return None
+
 def handle_miniapp_lyrics(handler, query_params):
   user = validate_miniapp_request(handler)
   if not user:
@@ -4220,6 +4266,10 @@ def handle_miniapp_lyrics(handler, query_params):
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
   duration = str((query_params.get("duration") or [""])[0])[:16]
+  track_url = str((query_params.get("url") or [""])[0])[:1000]
+  soundcloud_lyrics = extract_soundcloud_description_lyrics(track_url) if track_url else None
+  if soundcloud_lyrics:
+    return api_json(handler, 200, {"lyrics": soundcloud_lyrics, "synced_lyrics": None, "source": "soundcloud"})
   lyrics, synced_lyrics = fetch_lyrics_bundle(title, artist, duration)
   if lyrics or synced_lyrics:
     return api_json(handler, 200, {
