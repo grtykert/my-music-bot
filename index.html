@@ -285,6 +285,40 @@
     }
     .vip-color-locked { opacity:.55; }
 
+
+    /* Минималистичный музыкальный экран и стеклянные кнопки */
+    button {
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      border-color: color-mix(in srgb, white 22%, var(--line)) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 6px 18px rgba(0,0,0,.16);
+      transition: transform .16s ease, background .18s ease, box-shadow .18s ease;
+    }
+    button:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 8px 22px rgba(0,0,0,.22); }
+    button:active { transform: scale(.975); }
+    .topline { margin-bottom: 18px; }
+    .brand-mark, .avatar { border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.1); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+    .home-searchbox { margin-top:0; }
+    .genre-open-btn { margin-top:12px; min-height:44px; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.2) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 24px rgba(0,0,0,.18); }
+    .screen#screen-genres { padding-top:4px; }
+    .screen#screen-genres .genre-grid { margin-top:0; }
+    .screen#screen-home .search-tabs { margin-top:12px; }
+    .visually-hidden { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
+    body.has-player { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+    .player-dock { position:relative; left:auto; bottom:auto; width:100%; margin:0 0 16px; padding:12px; transform:none; border-radius:20px; background:rgba(255,255,255,.075); border-color:rgba(255,255,255,.17); box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 14px 32px rgba(0,0,0,.22); }
+    .player-head { justify-content:flex-start; margin:0 0 12px; }
+    .player-cover-wrap { flex-basis:48px; width:48px; height:48px; border-radius:14px; }
+    .player-head-actions { display:none; }
+    .player-status { display:none; }
+    .player-track-title { font-size:14px; }
+    .player-main { gap:12px; }
+    .player-toggle { flex-basis:42px; width:42px; height:42px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.24) !important; }
+    .player-times { display:none; }
+    .player-seek { height:5px; }
+    .searchbox { background:rgba(255,255,255,.075); border-color:rgba(255,255,255,.17); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+    .genre { background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+    @media (max-width:380px) { .app { padding-left:14px; padding-right:14px; } .genre { padding:11px; } }
+
   </style>
 </head>
 <body>
@@ -292,31 +326,53 @@
     <header class="topline">
       <div class="brand"><span class="brand-mark">♫</span><span>МУЗЫКА</span></div>
       <div class="top-actions">
-        <button id="vipHeaderPill" class="vip-pill inactive" type="button">👑 VIP</button>
         <div class="avatar" aria-label="Профиль" id="profileBtn">♪</div>
       </div>
     </header>
 
-    <!-- ГЛАВНАЯ -->
-    <section class="screen active" id="screen-home">
-      <div class="eyebrow">ТВОЁ МУЗЫКАЛЬНОЕ ПРОСТРАНСТВО</div>
-      <h1>Слушай то,<br>что нравится.</h1>
-      <p class="subtitle">Ищи музыку и собирай свою коллекцию в одном месте.</p>
-      <div class="hero">
-        <div class="hero-label">ТВОЙ ПОИСК</div>
-        <h2 id="searchHeroTitle">Какой трек<br>включим?</h2>
-        <p id="searchHeroDesc">Введи название песни или исполнителя.</p>
-        <div class="search-tabs">
-          <button type="button" class="search-tab active" id="tabModeTrack">🎵 По трекам</button>
-          <button type="button" class="search-tab" id="tabModeAuthor">👤 По авторам</button>
+    <section class="player-dock" id="playerDock" hidden aria-label="Музыкальный плеер">
+        <div class="player-head">
+          <div class="player-cover-wrap" id="playerCoverWrap" aria-label="Обложка трека">
+            <span>♫</span>
+            <img class="player-cover" id="playerCover" alt="" hidden>
+          </div>
+          <div class="player-meta">
+            <span class="player-track-title" id="playerTrackTitle">Сейчас играет</span>
+            <span class="player-status" id="playerStatus">Готов к воспроизведению</span>
+          </div>
+          <div class="player-head-actions">
+            <button class="player-step-btn" id="playerPrev" type="button" aria-label="Предыдущий трек">⏮</button>
+            <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек">⏭</button>
+            <button class="player-close" id="closePlayer" type="button" aria-label="Закрыть плеер">×</button>
+          </div>
         </div>
-        <form class="searchbox" id="searchForm">
-          <input id="searchInput" type="search" placeholder="Название трека или артист" autocomplete="off" aria-label="Поиск музыки">
-          <button class="search-btn" type="submit" aria-label="Найти">⌕</button>
-        </form>
-      </div>
+        <div class="player-main">
+          <button class="player-toggle" id="playerToggle" type="button" aria-label="Воспроизвести">▶</button>
+          <div class="player-progress">
+            <input class="player-seek" id="playerSeek" type="range" min="0" max="1000" value="0" disabled aria-label="Перемотка">
+            <div class="player-times"><span id="playerCurrentTime">0:00</span><span id="playerDuration">0:00</span></div>
+          </div>
+        </div>
+        <audio id="audioPlayer" preload="auto"></audio>
+      </section>
+    <!-- ГЛАВНАЯ: только поиск музыки и отдельный переход к жанрам -->
+    <section class="screen active" id="screen-home">
+      <form class="searchbox home-searchbox" id="searchForm">
+        <input id="searchInput" type="search" placeholder="Найти музыку" autocomplete="off" aria-label="Поиск музыки">
+        <button class="search-btn" type="submit" aria-label="Найти">⌕</button>
+      </form>
+      <button class="primary-btn genre-open-btn" id="openGenres" type="button"><span>♫</span> Жанры</button>
       <div id="searchResults" aria-live="polite"></div>
-      <div class="section-head"><h3>Настроение</h3><span class="section-note">Выбери жанр</span></div>
+      <div class="search-tabs" aria-label="Тип поиска">
+        <button type="button" class="search-tab active" id="tabModeTrack">🎵 По трекам</button>
+        <button type="button" class="search-tab" id="tabModeAuthor">👤 По авторам</button>
+      </div>
+      <h2 class="visually-hidden" id="searchHeroTitle">Какой трек включим?</h2>
+      <p class="visually-hidden" id="searchHeroDesc">Введи название песни или исполнителя.</p>
+    </section>
+
+    <!-- ЖАНРЫ -->
+    <section class="screen" id="screen-genres">
       <div class="genre-grid">
         <button class="genre" data-genre="Поп"><span class="genre-icon" style="--tint:#ff7e9a20">🎤</span><span><strong>Поп</strong><small>Хиты и новинки</small></span></button>
         <button class="genre" data-genre="Рок"><span class="genre-icon" style="--tint:#ff9c5920">🎸</span><span><strong>Рок</strong><small>Громче и мощнее</small></span></button>
@@ -422,33 +478,6 @@
       <div class="save-area"><button class="primary-btn" id="saveSettings">Сохранить настройки</button></div>
     </section>
   </main>
-
-  <!-- ПЛЕЕР -->
-  <section class="player-dock" id="playerDock" hidden aria-label="Музыкальный плеер">
-    <div class="player-head">
-      <div class="player-meta">
-        <span class="player-track-title" id="playerTrackTitle">Сейчас играет</span>
-        <span class="player-status" id="playerStatus">Готов к воспроизведению</span>
-      </div>
-      <div class="player-head-actions">
-        <button class="player-step-btn" id="playerPrev" type="button" aria-label="Предыдущий трек">⏮</button>
-        <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек">⏭</button>
-        <button class="player-close" id="closePlayer" type="button" aria-label="Закрыть плеер">×</button>
-      </div>
-    </div>
-    <div class="player-main">
-      <div class="player-cover-wrap" id="playerCoverWrap" aria-label="Обложка трека">
-        <span>♫</span>
-        <img class="player-cover" id="playerCover" alt="" hidden>
-      </div>
-      <button class="player-toggle" id="playerToggle" type="button" aria-label="Воспроизвести">▶</button>
-      <div class="player-progress">
-        <input class="player-seek" id="playerSeek" type="range" min="0" max="1000" value="0" disabled aria-label="Перемотка">
-        <div class="player-times"><span id="playerCurrentTime">0:00</span><span id="playerDuration">0:00</span></div>
-      </div>
-    </div>
-    <audio id="audioPlayer" preload="auto"></audio>
-  </section>
 
   <!-- НАВИГАЦИЯ -->
   <nav class="bottom-nav" aria-label="Основная навигация">
@@ -972,7 +1001,8 @@
         if (name === 'playlists') renderPlaylists();
       }
       document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => showScreen(button.dataset.screen)));
-      $('vipHeaderPill').addEventListener('click', () => showScreen('vip'));
+      if ($('vipHeaderPill')) $('vipHeaderPill').addEventListener('click', () => showScreen('vip'));
+      $('openGenres').addEventListener('click', () => showScreen('genres'));
       $('profileBtn').addEventListener('click', () => showScreen('settings'));
 
       // ПОКУПКА VIP через Telegram Stars (счёт открывается прямо внутри Mini App)
@@ -1277,6 +1307,7 @@
       document.querySelectorAll('[data-genre]').forEach(button => button.addEventListener('click', () => {
         const query = genres[button.dataset.genre] || button.dataset.genre;
         $('searchInput').value = query;
+        showScreen('home');
         runSearch(query);
       }));
 
@@ -1339,5 +1370,5 @@
       loadAppData();
     })();
   </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6966e0a19f2bbae',t:'MTc5NzE4MDIyOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6966e0a19f2bbae',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
