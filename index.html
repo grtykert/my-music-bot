@@ -334,6 +334,24 @@
 
     @media (max-width:380px) { .app { padding-left:14px; padding-right:14px; } .genre { padding:11px; } }
 
+    /* Выравнивание карточки плеера по левому краю и компактный прогресс */
+    .player-dock { padding:10px; }
+    .player-visual-row { grid-template-columns:minmax(105px,.78fr) minmax(0,1.5fr); gap:12px; }
+    .player-head { align-items:flex-start; text-align:left; }
+    .player-meta { text-align:left; }
+    .player-track-title { text-align:left; }
+    .player-cover-wrap { align-self:flex-start; }
+    .player-main { gap:10px; }
+    .player-toggle { flex-basis:38px; width:38px; height:38px; }
+    .player-seek {
+      height:4px;
+      background:linear-gradient(90deg,#9a7bff 0%,#67cde7 var(--seek-progress,0%),rgba(255,255,255,.16) var(--seek-progress,0%),rgba(255,255,255,.16) 100%);
+      transition:background .08s linear;
+    }
+    .player-seek::-webkit-slider-thumb { width:12px; height:12px; border-width:2px; box-shadow:0 0 0 1.5px #9a7bff,0 0 10px rgba(103,205,231,.6); }
+    .player-seek::-moz-range-thumb { width:8px; height:8px; border-width:2px; box-shadow:0 0 0 1.5px #9a7bff,0 0 10px rgba(103,205,231,.6); }
+    @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(94px,.78fr) minmax(0,1.22fr); gap:8px; } .player-cover-wrap { flex-basis:54px; width:54px; height:54px; } }
+
   </style>
 </head>
 <body>
