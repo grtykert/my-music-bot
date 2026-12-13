@@ -550,6 +550,22 @@ def fetch_lyrics(title, uploader=""):
         if isinstance(item, dict) and item.get("plainLyrics"):
           return item["plainLyrics"].strip()
   return None
+
+def fetch_synced_lyrics(title, uploader=""):
+  artist, name = split_artist_title(title, uploader)
+  if not name:
+    return None
+  if artist:
+    data = _http_json("https://lrclib.net/api/get?" + urlencode({"artist_name": artist, "track_name": name}))
+    if isinstance(data, dict) and data.get("syncedLyrics"):
+      return data["syncedLyrics"].strip()
+  for q in (f"{artist} {name}".strip(), name):
+    data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": q}))
+    if isinstance(data, list):
+      for item in data:
+        if isinstance(item, dict) and item.get("syncedLyrics"):
+          return item["syncedLyrics"].strip()
+  return None
 def restore_all_data():
   global active_users, stats_data, audio_cache, user_settings, backup_msg_id, users_offset
   try:
@@ -4090,9 +4106,13 @@ def handle_miniapp_lyrics(handler, query_params):
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
   lyrics = fetch_lyrics(title, artist)
-  if lyrics:
-    return api_json(handler, 200, {"lyrics": lyrics[:12000]})
-  api_json(handler, 200, {"lyrics": f"Текст песни «{title}» не найден в базе."})
+  synced_lyrics = fetch_synced_lyrics(title, artist)
+  if lyrics or synced_lyrics:
+    return api_json(handler, 200, {
+      "lyrics": (lyrics or synced_lyrics)[:12000],
+      "synced_lyrics": synced_lyrics[:12000] if synced_lyrics else None
+    })
+  api_json(handler, 200, {"lyrics": f"Текст песни «{title}» не найден в базе.", "synced_lyrics": None})
 def download_track_for_miniapp(user_id, track, effect="none"):
   send_track(user_id, track, effect, status_msg_id=None, user_id=user_id)
 def handle_miniapp_post(handler, path, payload):
