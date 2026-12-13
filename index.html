@@ -313,7 +313,7 @@
     .player-track-title { font-size:14px; }
     .player-main { gap:12px; }
     .player-toggle { flex-basis:42px; width:42px; height:42px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.24) !important; }
-    .player-times { display:none; }
+    .player-times { display:flex; }
     .player-seek { height:5px; }
     .searchbox { background:rgba(255,255,255,.075); border-color:rgba(255,255,255,.17); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
     .genre { background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
@@ -344,9 +344,6 @@
 
     <section class="player-dock" id="playerDock" hidden aria-label="Музыкальный плеер">
         <div class="player-visual-row">
-          <div class="player-lyrics" id="inlineLyrics" aria-live="polite" aria-label="Текст песни">
-            <span class="lyrics-placeholder">Текст песни появится здесь</span>
-          </div>
           <div class="player-head">
             <div class="player-cover-wrap" id="playerCoverWrap" aria-label="Обложка трека">
               <span>♫</span>
@@ -361,6 +358,9 @@
               <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек">⏭</button>
               <button class="player-close" id="closePlayer" type="button" aria-label="Закрыть плеер">×</button>
             </div>
+          </div>
+          <div class="player-lyrics" id="inlineLyrics" aria-live="polite" aria-label="Текст песни">
+            <span class="lyrics-placeholder">Текст песни появится здесь</span>
           </div>
         </div>
         <div class="player-main">
@@ -562,6 +562,7 @@
       let toastTimer;
       let targetDownloadTrack = null;
       let inlineLyricLines = [];
+      let inlineLyricTimes = [];
       let inlineLyricsFor = '';
 
       function formatClock(seconds) {
@@ -670,6 +671,7 @@
 
       function setInlineLyricsMessage(message) {
         inlineLyricLines = [];
+        inlineLyricTimes = [];
         $('inlineLyrics').replaceChildren();
         const label = document.createElement('span');
         label.className = 'lyrics-placeholder';
@@ -683,9 +685,24 @@
         const duration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
           ? audioPlayer.duration : Number(state.nowPlaying?.duration) || 0;
         const progress = duration ? Math.min(1, Math.max(0, audioPlayer.currentTime / duration)) : 0;
-        const active = Math.min(inlineLyricLines.length - 1, Math.floor(progress * inlineLyricLines.length));
+        let active;
+        let lineProgress;
+        if (inlineLyricTimes.length === inlineLyricLines.length && inlineLyricTimes.length) {
+          active = 0;
+          for (let i = 1; i < inlineLyricTimes.length; i += 1) {
+            if (audioPlayer.currentTime >= inlineLyricTimes[i]) active = i;
+            else break;
+          }
+          const startAt = inlineLyricTimes[active];
+          const endAt = inlineLyricTimes[active + 1] ?? duration;
+          lineProgress = endAt > startAt
+            ? Math.min(1, Math.max(0, (audioPlayer.currentTime - startAt) / (endAt - startAt)))
+            : 0;
+        } else {
+          active = Math.min(inlineLyricLines.length - 1, Math.floor(progress * inlineLyricLines.length));
+          lineProgress = Math.min(1, Math.max(0, progress * inlineLyricLines.length - active));
+        }
         box.replaceChildren();
-        const lineProgress = Math.min(1, Math.max(0, progress * inlineLyricLines.length - active));
         [active - 1, active, active + 1].forEach(index => {
           if (index < 0 || index >= inlineLyricLines.length) return;
           const line = document.createElement('span');
@@ -723,9 +740,29 @@
             setInlineLyricsMessage('Текст песни не найден');
             return;
           }
-          let lines = lyrics.split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
-          if (lines.length <= 1 && lyrics.length > 90) lines = lyrics.split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
-          inlineLyricLines = lines.length ? lines : [lyrics];
+          const syncedText = String(result.synced_lyrics || '');
+          const timedLines = [];
+          const timedPattern = /\[(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?\]/g;
+          syncedText.split(/\r?\n+/).forEach(rawLine => {
+            const stamps = [...rawLine.matchAll(timedPattern)];
+            const text = rawLine.replace(timedPattern, '').trim();
+            if (!text || !stamps.length) return;
+            stamps.forEach(stamp => {
+              const fraction = (stamp[3] || '0').padEnd(3, '0').slice(0, 3);
+              const seconds = Number(stamp[1]) * 60 + Number(stamp[2]) + Number(fraction) / 1000;
+              timedLines.push({ time: seconds, text });
+            });
+          });
+          timedLines.sort((a, b) => a.time - b.time);
+          if (timedLines.length) {
+            inlineLyricLines = timedLines.map(line => line.text);
+            inlineLyricTimes = timedLines.map(line => line.time);
+          } else {
+            let lines = lyrics.split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
+            if (lines.length <= 1 && lyrics.length > 90) lines = lyrics.split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+            inlineLyricLines = lines.length ? lines : [lyrics];
+            inlineLyricTimes = [];
+          }
           renderInlineLyrics();
         } catch (_) {
           if (inlineLyricsFor === (track.url || '')) setInlineLyricsMessage('Не удалось загрузить текст песни');
@@ -829,6 +866,7 @@
         state.nowPlaying = null;
         inlineLyricsFor = '';
         inlineLyricLines = [];
+        inlineLyricTimes = [];
         setInlineLyricsMessage('Текст песни появится здесь');
         state.queueSource = null;
         playerStreamRejected = false;
