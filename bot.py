@@ -1,4 +1,4 @@
-import os
+\import os
 import re
 import sys
 import shutil
@@ -4231,7 +4231,11 @@ def extract_soundcloud_description_lyrics(track_url):
     text = re.sub(r"<[^>]+>", "", text)
     text = unescape(text).replace("\r", "")
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.split("\n")]
-    lines = [line for line in lines if line and not re.match(r"https?://|www\.", line, re.I)]
+    promo = re.compile(r"(?i)(слушайте на всех площадках|слушай на всех площадках|подписывайтесь|телеграм|тгк|telegram|follow me|follow us|listen on|stream on|band\.link|vk\.com|instagram|ссылки в|все ссылки)")
+    lines = [line for line in lines if line and not re.search(r"https?://|www\.", line, re.I) and not promo.search(line)]
+    if len(lines) == 1 and len(lines[0]) > 140:
+      words = lines[0].split()
+      lines = [" ".join(words[i:i + 8]) for i in range(0, len(words), 8)]
     text = "\n".join(lines).strip()
     if not text:
       continue
@@ -4243,17 +4247,16 @@ def extract_soundcloud_description_lyrics(track_url):
       after = text[explicit.end():].strip()
       text = "\n".join(part for part in (body, after) if part)
       text = re.split(r"(?im)^\s*(?:credits?|follow|подписывайтесь|ссылки)\s*:?\s*$", text)[0].strip()
-      if len(text) >= 40:
+      if len(text) >= 20:
         return text[:12000]
       continue
 
-    if is_direct and len(text) >= 40:
+    word_count = len(re.findall(r"[\w’'-]+", text, re.UNICODE))
+    if is_direct and word_count >= 5:
       return text[:12000]
 
-    # Описание без заголовка принимаем только если оно похоже на куплеты,
-    # а не на обычный абзац, рекламу или список ссылок.
-    word_count = len(re.findall(r"[\w’'-]+", text, re.UNICODE))
-    if len(lines) >= 7 and word_count >= 24 and max(map(len, lines)) <= 180:
+    # Описание без явной метки принимаем только после удаления рекламы и ссылок.
+    if word_count >= 8 and len(lines) >= 1 and max(map(len, lines)) <= 220:
       return text[:12000]
   return None
 
