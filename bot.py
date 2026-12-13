@@ -4431,6 +4431,78 @@ def _is_soundcloud_url(track_url):
     return False
   return host == "soundcloud.com" or host.endswith(".soundcloud.com")
 
+# ---- Кэш текстов: первый запрос отвечает мгновенно из LRCLIB, а медленное
+# описание SoundCloud (yt-dlp) догружается в фоне и подхватывается повторным запросом.
+_LYRICS_CACHE = {}
+_LYRICS_CACHE_TTL = 6 * 60 * 60
+_LYRICS_CACHE_LIMIT = 4000
+_LYRICS_PENDING = {}
+_LYRICS_PENDING_LOCK = threading.Lock()
+
+def _lyrics_cache_get(key):
+  entry = _LYRICS_CACHE.get(key)
+  if not entry:
+    return None
+  timestamp, value = entry
+  if time.time() - timestamp > _LYRICS_CACHE_TTL:
+    _LYRICS_CACHE.pop(key, None)
+    return None
+  return value
+
+def _lyrics_cache_set(key, value):
+  _LYRICS_CACHE[key] = (time.time(), value)
+  if len(_LYRICS_CACHE) > _LYRICS_CACHE_LIMIT:
+    for stale_key in list(_LYRICS_CACHE)[:len(_LYRICS_CACHE) - _LYRICS_CACHE_LIMIT]:
+      _LYRICS_CACHE.pop(stale_key, None)
+  return value
+
+def _lyrics_cache_key(title, artist, duration, track_url):
+  bucket = ""
+  try:
+    numeric = float(duration)
+    if numeric > 0:
+      bucket = str(int(numeric // 10) * 10)
+  except (TypeError, ValueError):
+    bucket = ""
+  return f"{norm_text(title)}|{norm_text(artist)}|{bucket}|{track_url or ''}"[:400]
+
+def _soundcloud_lyrics_payload(track_url):
+  """Медленная часть: описание SoundCloud. Возвращается в том же формате, что и /api/lyrics."""
+  lyrics = None
+  try:
+    lyrics = extract_soundcloud_description_lyrics(track_url)
+  except Exception as e:
+    print(f"Не удалось получить текст из описания SoundCloud: {e!r}")
+  if not lyrics:
+    return None
+  return {
+    "lyrics": lyrics[:12000],
+    "synced_lyrics": None,
+    "synced_duration": None,
+    "format": "plain",
+    "source": "soundcloud",
+  }
+
+def _schedule_soundcloud_lyrics(track_url, cache_key):
+  """Запускает фоновый догруз описания, чтобы не тормозить первый ответ."""
+  if not track_url or not _is_soundcloud_url(track_url):
+    return
+  with _LYRICS_PENDING_LOCK:
+    if cache_key in _LYRICS_PENDING:
+      return
+    event = threading.Event()
+    _LYRICS_PENDING[cache_key] = event
+  def worker():
+    try:
+      payload = _soundcloud_lyrics_payload(track_url)
+      if payload:
+        _lyrics_cache_set(cache_key, payload)
+    finally:
+      with _LYRICS_PENDING_LOCK:
+        _LYRICS_PENDING.pop(cache_key, None)
+      event.set()
+  threading.Thread(target=worker, daemon=True).start()
+
 def handle_miniapp_lyrics(handler, query_params):
   user = validate_miniapp_request(handler)
   if not user:
@@ -4451,34 +4523,65 @@ def handle_miniapp_lyrics(handler, query_params):
     except (TypeError, ValueError):
       pass
   track_url = str((query_params.get("url") or [""])[0])[:1000]
-  soundcloud_lyrics = None
-  if _is_soundcloud_url(track_url):
+  cache_key = _lyrics_cache_key(title, artist, ref_duration, track_url)
+
+  # 1) Кэш: повторный запрос (в т.ч. фоновое уточнение из приложения) отвечает мгновенно.
+  cached = _lyrics_cache_get(cache_key)
+  if cached:
+    return api_json(handler, 200, cached)
+
+  soundcloud_payload = None
+
+  # 2) Тот же трек уже просили — ждём результат другого запроса, не дублируем сеть.
+  with _LYRICS_PENDING_LOCK:
+    waiter = _LYRICS_PENDING.get(cache_key)
+  if waiter is not None:
     try:
-      soundcloud_lyrics = extract_soundcloud_description_lyrics(track_url)
-    except Exception as e:
-      print(f"Не удалось получить текст из описания SoundCloud: {e!r}")
-  if soundcloud_lyrics:
-    return api_json(handler, 200, {
-      "lyrics": soundcloud_lyrics[:12000],
-      "synced_lyrics": None,
-      "synced_duration": None,
-      "format": "plain",
-      "source": "soundcloud",
-    })
+      waiter.wait(timeout=8)
+    except Exception:
+      pass
+    cached = _lyrics_cache_get(cache_key)
+    if cached:
+      return api_json(handler, 200, cached)
+
+  # 3) Описание SoundCloud: отдаём сразу, если уже успели догрузить в фоне.
+  if _is_soundcloud_url(track_url):
+    soundcloud_cached = _lyrics_cache_get(cache_key + "|sc")
+    if soundcloud_cached:
+      return api_json(handler, 200, soundcloud_cached)
+    soundcloud_payload = _soundcloud_lyrics_payload(track_url)
+    if soundcloud_payload:
+      _lyrics_cache_set(cache_key + "|sc", soundcloud_payload)
+      _lyrics_cache_set(cache_key, soundcloud_payload)
+      return api_json(handler, 200, soundcloud_payload)
+
+  # 4) Быстрый LRCLIB (точные метки).
   lyrics, synced_lyrics, synced_duration = fetch_lyrics_detailed(title, artist, ref_duration)
+  payload = None
   if lyrics or synced_lyrics:
-    return api_json(handler, 200, {
+    payload = {
       "lyrics": (lyrics or _lrc_to_plain_text(synced_lyrics))[:12000],
       "synced_lyrics": synced_lyrics[:12000] if synced_lyrics else None,
       "synced_duration": round(synced_duration, 2) if synced_duration else None,
       "format": "lrc" if synced_lyrics else "plain",
-      "source": "lrclib" if synced_lyrics or lyrics else "external",
-    })
+      "source": "lrclib",
+    }
+  if payload:
+    _lyrics_cache_set(cache_key, payload)
+    # Описание SoundCloud догружаем в фоне и подхватим при следующем запросе.
+    if _is_soundcloud_url(track_url):
+      _schedule_soundcloud_lyrics(track_url, cache_key)
+    return api_json(handler, 200, payload)
+
+  # 5) Ничего не нашли: пробуем описание SoundCloud синхронно как последний шанс.
+  if _is_soundcloud_url(track_url):
+    _schedule_soundcloud_lyrics(track_url, cache_key + "|sc")
   api_json(handler, 200, {
     "lyrics": f"Текст песни «{title}» не найден в базе.",
     "synced_lyrics": None,
     "synced_duration": None,
     "format": "none",
+    "source": "none",
   })
 def download_track_for_miniapp(user_id, track, effect="none"):
   send_track(user_id, track, effect, status_msg_id=None, user_id=user_id)
