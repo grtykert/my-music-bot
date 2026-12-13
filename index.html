@@ -272,6 +272,8 @@
     .sync-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; border:1px solid var(--line); font-size:10.5px; font-weight:800; color:var(--muted); }
     .sync-chip.exact { color:#7ee2a8; border-color:#7ee2a855; }
     .sync-chip.approx { color:#f2c66d; border-color:#f2c66d55; }
+    .sync-chip.voice { color:#8ecbff; border-color:#8ecbff66; }
+    .sync-chip.busy { opacity:.65; pointer-events:none; }
     .sync-shift { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:999px; }
     .sync-shift button { width:38px; height:26px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:12px; font-weight:800; cursor:pointer; }
     .sync-shift button:active { background:var(--accent-grad); color:white; }
@@ -584,7 +586,7 @@
       <div class="lyrics-sheet-status" id="lyricsSheetStatus">Загрузка…</div>
     </div>
     <div class="lyrics-sheet-foot">
-      <span class="sync-chip" id="lyricSyncChip">—</span>
+      <button type="button" class="sync-chip" id="lyricSyncChip" title="Авто-выравнивание по голосу">—</button>
       <span class="sync-shift" role="group" aria-label="Коррекция синхронизации">
         <button type="button" id="lyricShiftMinus" aria-label="Текст раньше на 1 секунду">−1</button>
         <button type="button" class="shift-value" id="lyricShiftValue" title="Сбросить коррекцию">0.0 с</button>
@@ -760,7 +762,9 @@
       const lyricsConfirmed = {};     // url -> подтверждённый текст
       let audioMetaForUrl = '';       // для какого трека audioPlayer.duration уже настоящая
       let audioMetaWaiters = [];      // колбэки, ждущие метаданные текущего трека
-      let lyricSyncQuality = 'none'; // none | exact | approx
+      let lyricSyncQuality = 'none'; // none | exact | approx | voice
+      let voiceAlignInFlight = false;
+      let voiceAlignFailedAt = 0;
       let lyricFetchToken = 0;
       let lyricShift = 0;
       let lyricActiveIndex = -1;
@@ -805,16 +809,25 @@
       function updateLyricSyncChip() {
         const chip = $('lyricSyncChip');
         if (!chip) return;
-        chip.classList.remove('exact', 'approx');
-        if (lyricSyncQuality === 'exact') {
+        chip.classList.remove('exact', 'approx', 'voice', 'busy');
+        if (voiceAlignInFlight) {
+          chip.textContent = '🎤 Слушаю трек…';
+          chip.classList.add('voice', 'busy');
+        } else if (lyricSyncQuality === 'voice') {
+          chip.textContent = '🎤 По голосу — точно';
+          chip.classList.add('voice');
+        } else if (lyricSyncQuality === 'exact') {
           chip.textContent = '✓ По меткам времени';
           chip.classList.add('exact');
         } else if (lyricSyncQuality === 'approx') {
-          chip.textContent = '~ Примерная синхронизация';
+          chip.textContent = '~ Примерная · выровнять по голосу';
           chip.classList.add('approx');
         } else {
           chip.textContent = 'Текст без меток времени';
         }
+        chip.title = lyricSyncQuality === 'voice'
+          ? 'Строки привязаны к реальному исполнению'
+          : 'Нажми, чтобы выровнять текст по голосу (займёт ~10–20 сек)';
       }
 
       function applyLyricShift() {
@@ -934,24 +947,138 @@
         return deduped;
       }
 
+      // Авто-выравнивание по голосу: сервер распознаёт реальное исполнение
+      // (faster-whisper) и возвращает точные моменты каждой строки.
+      const voiceAlignTried = new Set();   // url треков, где авто-выравнивание уже запускалось
+
+      function autoAlignTimingIsSuspect() {
+        // «По голосу» уже применено — не трогаем.
+        if (lyricSyncQuality === 'voice') return false;
+        if (Date.now() - voiceAlignFailedAt < 240000) return false;
+        // Явная поправка от пользователя — уважаем, не перебиваем.
+        if (Math.abs(lyricShift) > 0.05) return false;
+        const times = lyricBaseTimes || [];
+        if (!times.length) return false;
+        const duration = Number(state.nowPlaying?.duration) || Number(audioPlayer.duration) || 0;
+        // 1) Текст без меток времени — главный случай «появляется рано/поздно».
+        if (lyricSyncQuality === 'approx') return true;
+        const span = times[times.length - 1] - times[0];
+        // 2) Метки есть, но невозможная плотность: строка каждые <1.5 с — так не поют.
+        if (times.length >= 8 && span > 0 && (span / times.length) < 1.5) return true;
+        // 3) Полный текст: одна строка не может длиться дольше ~12 секунд.
+        if (times.length >= 3 && span > 0 && (span / times.length) > 12) return true;
+        // 4) Первая строка «съела» непропорционально много (метки от другой версии).
+        if (times.length >= 4 && span > 0 && (times[1] - times[0]) > Math.max(15, span * 0.28)) return true;
+        // 5) Текст «закончился» в самом начале длинного трека.
+        if (duration > 60 && times.length >= 4 && times[times.length - 1] < duration * 0.25) return true;
+        // 6) Метки «прилипли» к вступлению, а трек длинный.
+        if (duration > 90 && times.length >= 4 && times[times.length - 1] < 25) return true;
+        return false;
+      }
+
+      function maybeAutoAlignLyrics(track) {
+        if (!track || !track.url || !state.isVip) return;
+        if (voiceAlignTried.has(track.url)) return;
+        if (!autoAlignTimingIsSuspect()) return;
+        voiceAlignTried.add(track.url);
+        alignLyricsByVoice(track, {});
+      }
+
+      async function alignLyricsByVoice(track, options = {}) {
+        if (!track || !track.url || !state.isVip) return false;
+        if (voiceAlignInFlight) return false;
+        if (lyricSyncQuality === 'voice' && !options.force) return true;
+        if (!inlineLyricLines.length) return false;
+        voiceAlignInFlight = true;
+        updateLyricSyncChip();
+        if (options.notifyStart) notify('🎤 Слушаю трек, выравниваю текст…');
+        try {
+          const text = inlineLyricLines.join('\n');
+          const query = new URLSearchParams({
+            title: track.title || '',
+            artist: track.uploader || '',
+            url: track.url || '',
+            text,
+            duration: track.duration != null ? String(track.duration) : '',
+          });
+          const data = await api(`/api/lyrics/align?${query.toString()}`);
+          if (state.nowPlaying?.url !== track.url) return false;
+          if (!data || !data.aligned || !Array.isArray(data.lines) || data.lines.length < 2) {
+            voiceAlignFailedAt = Date.now();
+            if (options.notifyStart) notify('Не удалось распознать — оставили как было.');
+            return false;
+          }
+          renderVoiceAlignedLyrics(track, data.lines, data);
+          if (options.notifyStart) {
+            const pct = Math.round((Number(data.matched || 0) / Math.max(1, Number(data.total_lines) || 1)) * 100);
+            notify(`🎤 Готово: текст привязан к голосу (${pct}% строк точно).`);
+          }
+          return true;
+        } catch (e) {
+          voiceAlignFailedAt = Date.now();
+          if (options.notifyStart) notify(`Выравнивание недоступно: ${e.message || 'ошибка'}`);
+          return false;
+        } finally {
+          voiceAlignInFlight = false;
+          updateLyricSyncChip();
+        }
+      }
+
+      function renderVoiceAlignedLyrics(track, lines, meta = {}) {
+        const sorted = lines
+          .map(item => ({ time: Number(item.time), text: String(item.text || '') }))
+          .filter(item => Number.isFinite(item.time) && item.text)
+          .sort((a, b) => a.time - b.time);
+        if (sorted.length < 2) return false;
+        lyricBaseLines = sorted.map(item => item.text);
+        lyricBaseTimes = sorted.map(item => item.time);
+        lyricSyncQuality = 'voice';
+        // Выравнивание по голосу — уже по реальному аудио: пользовательская
+        // поправка обнуляется, старые сохранённые сдвиги больше не актуальны.
+        lyricShift = 0;
+        saveLyricShift();
+        updateLyricShiftUI();
+        applyLyricShift();
+        lyricActiveIndex = -1;
+        $('inlineLyrics').dataset.approx = 'false';
+        renderInlineLyrics();
+        if (lyricsSheetOpen) { buildLyricsSheet(); updateLyricSyncChip(); renderLyricsSheet(true); }
+        else updateLyricSyncChip();
+        if (track?.url) {
+          voiceAlignTried.add(track.url);
+          lyricsConfirmed[track.url] = {
+            data: { timedLines: sorted, plainText: '', sourceDuration: 0, voiceAligned: true },
+            sourceDuration: 0,
+          };
+        }
+        return true;
+      }
+
       // Единый рендер по уже полученному ответу (используется и кэшем предзагрузки).
       function applyLyricsData(track, data, sourceDuration) {
         if (!data) return false;
         const timedLines = data.timedLines || [];
         state.lastLyricsServedDuration = Number(sourceDuration) || 0;
+        let applied = false;
         if (timedLines.length >= 4) {
           renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
-          return true;
-        }
-        if (data.plainText) {
+          applied = true;
+        } else if (data.plainText) {
           renderPlainLyrics(track, data.plainText);
-          return true;
-        }
-        if (timedLines.length) {
+          applied = true;
+        } else if (timedLines.length) {
           renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
-          return true;
+          applied = true;
         }
-        return false;
+        if (applied) {
+          // Данные уже пришли из выравнивания по голосу — сохраняем статус.
+          if (data.voiceAligned && lyricSyncQuality !== 'voice') {
+            lyricSyncQuality = 'voice';
+            updateLyricSyncChip();
+          }
+          maybeAutoAlignLyrics(track);
+        }
+        return applied;
       }
 
       function setInlineLyricsMessage(message, loading = false) {
@@ -1145,6 +1272,14 @@
           applyLyricShift();
           renderInlineLyrics();
           renderLyricsSheet(true);
+        });
+        $('lyricSyncChip').addEventListener('click', () => {
+          if (!state.nowPlaying) return;
+          if (lyricSyncQuality === 'voice') {
+            notify('🎤 Текст уже привязан к реальному исполнению.');
+            return;
+          }
+          alignLyricsByVoice(state.nowPlaying, { notifyStart: true, force: true });
         });
         $('lyricsSheetSync').addEventListener('click', () => {
           lyricAutoScroll = !lyricAutoScroll;
@@ -2143,5 +2278,7 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
+
+
