@@ -810,7 +810,10 @@
             }
             inlineLyricLines = plainLines;
             const duration = Number(track.duration) || Number(audioPlayer.duration) || 180;
-            const intro = Math.min(2.2, Math.max(0.8, duration * 0.035));
+            // Synced LRCLIB lyrics above always use exact timestamps. Plain lyrics
+            // have no timing, so estimate a short instrumental intro from track
+            // length instead of starting them at 0 or applying one fixed delay.
+            const intro = Math.min(10, Math.max(2.5, duration * 0.04));
             const weights = plainLines.map(line => Math.max(1, (line.match(/\S+/g) || []).length + (line.match(/[,;.!?]/g) || []).length * 0.4));
             const totalWeight = weights.reduce((sum, weight) => sum + weight, 0) || 1;
             let elapsedWeight = 0;
@@ -1538,5 +1541,5 @@
       loadAppData();
     })();
   </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
