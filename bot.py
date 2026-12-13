@@ -553,6 +553,7 @@ def fetch_lyrics_lyricscom(title, uploader=""):
   name_tokens = set(norm_text(name).split())
   candidates = []
   seen = set()
+  artist_tokens = set(norm_text(artist).split())
   for match in pattern.finditer(page):
     href = unescape(match.group("href"))
     url = urljoin("https://www.lyrics.com", href)
@@ -563,8 +564,11 @@ def fetch_lyrics_lyricscom(title, uploader=""):
     seen.add(url)
     title_tokens = set(norm_text(candidate_title).split())
     overlap = len(name_tokens & title_tokens) / max(1, len(name_tokens))
-    if overlap >= 0.5 or norm_text(name) in norm_text(candidate_title):
-      candidates.append((overlap, url))
+    context = page[max(0, match.start() - 500):min(len(page), match.end() + 500)]
+    context = set(norm_text(re.sub(r"<[^>]+>", " ", unescape(context))).split())
+    artist_overlap = len(artist_tokens & context) / max(1, len(artist_tokens)) if artist_tokens else 1
+    if (overlap >= 0.5 or norm_text(name) in norm_text(candidate_title)) and artist_overlap >= 0.5:
+      candidates.append((overlap + artist_overlap, url))
     if len(candidates) >= 4:
       break
   candidates.sort(reverse=True)
@@ -589,27 +593,22 @@ def fetch_lyrics_lyricscom(title, uploader=""):
       print(f"Не удалось получить текст с Lyrics.com: {e!r}")
   return None
 
-def fetch_lyrics(title, uploader=""):
-  artist, name = split_artist_title(title, uploader)
-  if not name:
-    return None
-  if artist:
-    data = _http_json("https://lrclib.net/api/get?" + urlencode({"artist_name": artist, "track_name": name}))
-    if isinstance(data, dict) and data.get("plainLyrics"):
-      return data["plainLyrics"].strip()
-  for q in (f"{artist} {name}".strip(), name):
-    data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": q}))
-    if isinstance(data, list):
-      for item in data:
-        if isinstance(item, dict) and item.get("plainLyrics"):
-          return item["plainLyrics"].strip()
-  if artist:
-    data = _http_json("https://api.lyrics.ovh/v1/" + quote(artist, safe="") + "/" + quote(name, safe=""))
-    if isinstance(data, dict) and data.get("lyrics"):
-      return str(data["lyrics"]).strip()[:12000]
-  return fetch_lyrics_lyricscom(title, uploader)
+def _text_match_ratio(target, candidate):
+  from difflib import SequenceMatcher
+  target_norm = norm_text(target)
+  candidate_norm = norm_text(candidate)
+  if not target_norm or not candidate_norm:
+    return 0.0
+  if target_norm == candidate_norm:
+    return 1.0
+  if target_norm in candidate_norm:
+    return 0.95
+  target_tokens = set(target_norm.split())
+  candidate_tokens = set(candidate_norm.split())
+  overlap = len(target_tokens & candidate_tokens) / max(1, len(target_tokens))
+  return max(overlap, SequenceMatcher(None, target_norm, candidate_norm).ratio())
 
-def fetch_synced_lyrics(title, uploader="", duration=None):
+def _lrclib_entry(title, uploader="", duration=None):
   artist, name = split_artist_title(title, uploader)
   if not name:
     return None
@@ -617,28 +616,67 @@ def fetch_synced_lyrics(title, uploader="", duration=None):
     target_duration = float(duration) if duration is not None else 0
   except (TypeError, ValueError):
     target_duration = 0
+
+  candidates = []
   if artist:
     params = {"artist_name": artist, "track_name": name}
     if target_duration > 0:
       params["duration"] = round(target_duration)
-    data = _http_json("https://lrclib.net/api/get?" + urlencode(params))
-    if isinstance(data, dict) and data.get("syncedLyrics"):
-      return data["syncedLyrics"].strip()
-  for q in (f"{artist} {name}".strip(), name):
-    data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": q}))
+    direct = _http_json("https://lrclib.net/api/get?" + urlencode(params))
+    if isinstance(direct, dict):
+      candidates.append(direct)
+
+  for query in (f"{artist} {name}".strip(), name):
+    data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": query}))
     if isinstance(data, list):
-      candidates = [item for item in data if isinstance(item, dict) and item.get("syncedLyrics")]
-      if not candidates:
+      candidates.extend(item for item in data if isinstance(item, dict))
+
+  best = None
+  best_score = -1
+  seen = set()
+  for item in candidates:
+    key = item.get("id") or (item.get("artistName"), item.get("trackName"), item.get("duration"))
+    if key in seen:
+      continue
+    seen.add(key)
+    title_score = _text_match_ratio(name, str(item.get("trackName") or ""))
+    artist_score = _text_match_ratio(artist, str(item.get("artistName") or "")) if artist else 1.0
+    if title_score < 0.62 or (artist and artist_score < 0.48):
+      continue
+    item_duration = item.get("duration")
+    duration_score = 0.5
+    if target_duration > 0 and isinstance(item_duration, (int, float)):
+      difference = abs(float(item_duration) - target_duration)
+      if difference > max(8, target_duration * 0.10):
         continue
-      if target_duration > 0:
-        with_duration = [item for item in candidates if isinstance(item.get("duration"), (int, float))]
-        if with_duration:
-          best = min(with_duration, key=lambda item: abs(float(item["duration"]) - target_duration))
-          if abs(float(best["duration"]) - target_duration) > max(8, target_duration * 0.08):
-            continue
-          return best["syncedLyrics"].strip()
-      return candidates[0]["syncedLyrics"].strip()
-  return None
+      duration_score = max(0, 1 - difference / max(8, target_duration * 0.10))
+    score = title_score * 0.55 + artist_score * 0.25 + duration_score * 0.20
+    if score > best_score:
+      best, best_score = item, score
+  return best
+
+def fetch_lyrics_bundle(title, uploader="", duration=None):
+  entry = _lrclib_entry(title, uploader, duration)
+  plain = str(entry.get("plainLyrics") or "").strip() if entry else ""
+  synced = str(entry.get("syncedLyrics") or "").strip() if entry else ""
+  if not plain and synced:
+    plain = re.sub(r"\[\d{1,2}:\d{2}(?:[.,]\d{1,3})?\]", "", synced).strip()
+
+  artist, name = split_artist_title(title, uploader)
+  if not plain and artist and name:
+    data = _http_json("https://api.lyrics.ovh/v1/" + quote(artist, safe="") + "/" + quote(name, safe=""), timeout=6)
+    if isinstance(data, dict) and data.get("lyrics"):
+      plain = str(data["lyrics"]).strip()[:12000]
+  if not plain:
+    plain = fetch_lyrics_lyricscom(title, uploader) or ""
+  return plain[:12000], synced[:12000] if synced else None
+
+def fetch_lyrics(title, uploader=""):
+  return fetch_lyrics_bundle(title, uploader)[0] or None
+
+def fetch_synced_lyrics(title, uploader="", duration=None):
+  return fetch_lyrics_bundle(title, uploader, duration)[1]
+
 def restore_all_data():
   global active_users, stats_data, audio_cache, user_settings, backup_msg_id, users_offset
   try:
@@ -4179,8 +4217,7 @@ def handle_miniapp_lyrics(handler, query_params):
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
   duration = str((query_params.get("duration") or [""])[0])[:16]
-  lyrics = fetch_lyrics(title, artist)
-  synced_lyrics = fetch_synced_lyrics(title, artist, duration)
+  lyrics, synced_lyrics = fetch_lyrics_bundle(title, artist, duration)
   if lyrics or synced_lyrics:
     return api_json(handler, 200, {
       "lyrics": (lyrics or synced_lyrics)[:12000],
