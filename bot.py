@@ -1,4 +1,4 @@
-\import os
+import os
 import re
 import sys
 import shutil
@@ -4231,8 +4231,20 @@ def extract_soundcloud_description_lyrics(track_url):
     text = re.sub(r"<[^>]+>", "", text)
     text = unescape(text).replace("\r", "")
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.split("\n")]
-    promo = re.compile(r"(?i)(слушайте на всех площадках|слушай на всех площадках|подписывайтесь|телеграм|тгк|telegram|follow me|follow us|listen on|stream on|band\.link|vk\.com|instagram|ссылки в|все ссылки)")
-    lines = [line for line in lines if line and not re.search(r"https?://|www\.", line, re.I) and not promo.search(line)]
+    promo = re.compile(r"(?i)(подписывайтесь|телеграм|тгк|telegram|follow me|follow us|listen on|stream on|band\.link|vk\.com|instagram|ссылки|link in bio|pre-?save|booking|management|copyright|all rights reserved)")
+    clean_lines = []
+    for line in lines:
+      line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+      line = re.sub(r"(?i)слушайте? на всех площадках:?|слушайте? везде:?", " ", line)
+      line = re.sub(r"(?i)тгк:?|telegram:?|tg:?|follow me:?|follow us:?|listen on:?|stream on:?", " ", line)
+      line = re.sub(r"(?i)https?://\S+|www\.\S+|t\.me/\S+|band\.link/\S+", " ", line)
+      line = re.sub(r"\s+", " ", line).strip(" \t-:|•")
+      if not line or promo.search(line):
+        continue
+      if re.fullmatch(r"(?:\[[^\]]+\]\s*){1,8}", line):
+        continue
+      clean_lines.append(line)
+    lines = clean_lines
     if len(lines) == 1 and len(lines[0]) > 140:
       words = lines[0].split()
       lines = [" ".join(words[i:i + 8]) for i in range(0, len(words), 8)]
