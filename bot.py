@@ -3675,7 +3675,8 @@ def get_user_settings(user_id):
   settings = user_settings[user_key]
   settings.setdefault("search_limit", 10)
   settings.setdefault("favorites", [])
-  settings.setdefault("history", [])
+  if settings.pop("history", None) is not None:
+    request_save()
   settings.setdefault("playlists", [])
   settings.setdefault("theme", "default")
   return settings
@@ -3781,11 +3782,6 @@ def fill_missing_track_covers(tracks, max_items=12):
   return changed
 def miniapp_is_subscribed(user_id):
   return check_user_subscription(user_id)
-def add_to_user_history(settings, track):
-  history = settings.setdefault("history", [])
-  history[:] = [item for item in history if item.get("url") != track["url"]]
-  history.insert(0, track)
-  del history[50:]
 def handle_miniapp_get_data(handler):
   user = validate_miniapp_request(handler)
   if not user:
@@ -3807,7 +3803,6 @@ def handle_miniapp_get_data(handler):
     "user": {"id": uid, "first_name": user.get("first_name", "Музыка")},
     "search_limit": int(settings.get("search_limit", 10)),
     "favorites": settings.get("favorites", []),
-    "history": settings.get("history", []),
     "playlists": settings.get("playlists", []),
     "is_vip": vip,
     "vip_expires": get_vip_expires(uid),
@@ -3816,7 +3811,6 @@ def handle_miniapp_get_data(handler):
   def background():
     try:
       covers_changed = fill_missing_track_covers(settings.get("favorites", []), max_items=10)
-      covers_changed |= fill_missing_track_covers(settings.get("history", []), max_items=10)
       if covers_changed:
         request_save()
     except Exception as e:
@@ -4159,16 +4153,6 @@ def handle_miniapp_post(handler, path, payload):
       threading.Thread(target=prewarm_tracks_stream_urls, args=([track],), daemon=True).start()
     request_save()
     return api_json(handler, 200, {"ok": True, "saved": saved, "favorites": favorites})
-  if path == "/api/history":
-    tracks = payload.get("tracks") or []
-    if not isinstance(tracks, list):
-      return api_json(handler, 400, {"error": "Некорректный список треков."})
-    for raw in reversed(tracks[:25]):
-      track = normalize_miniapp_track(raw)
-      if track:
-        add_to_user_history(settings, track)
-    request_save()
-    return api_json(handler, 200, {"ok": True, "history": settings["history"]})
   if path == "/api/playlist":
     action = payload.get("action")
     playlists = settings.setdefault("playlists", [])
@@ -4215,8 +4199,6 @@ def handle_miniapp_post(handler, path, payload):
       return api_json(handler, 400, {"error": "Неизвестный эффект."})
     if effect != "none" and not is_user_vip(user_id):
       return api_json(handler, 403, {"error": "👑 Аудио-эффекты доступны только с VIP подпиской!"})
-    add_to_user_history(settings, track)
-    request_save()
     threading.Thread(target=download_track_for_miniapp, args=(user_id, track, effect), daemon=True).start()
     return api_json(handler, 202, {
       "ok": True,
