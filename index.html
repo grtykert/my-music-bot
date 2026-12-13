@@ -189,7 +189,7 @@
 
     /* НАВИГАЦИЯ */
     .bottom-nav { position:fixed; z-index:20; bottom:0; left:0; right:0; display:flex; justify-content:center; padding:9px 10px calc(9px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:color-mix(in srgb,var(--bg) 88%, transparent); backdrop-filter:blur(18px); }
-    .nav-inner { display:grid; grid-template-columns:repeat(6,1fr); width:min(100%,620px); gap:2px; }
+    .nav-inner { display:grid; grid-template-columns:repeat(5,1fr); width:min(100%,620px); gap:2px; }
     .nav-item { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:53px; padding:5px 2px; border:0; border-radius:13px; background:transparent; color:var(--muted); font-size:10px; cursor:pointer; }
     .nav-item .nav-icon { font-size:19px; line-height:1; }
     .nav-item.active { background:#9478ff18; color:var(--accent); font-weight:750; }
@@ -317,6 +317,18 @@
     .player-seek { height:5px; }
     .searchbox { background:rgba(255,255,255,.075); border-color:rgba(255,255,255,.17); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
     .genre { background:rgba(255,255,255,.075); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+
+    .player-visual-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:center; gap:12px; }
+    .player-head { min-width:0; margin:0; justify-content:flex-end; }
+    .player-meta { min-width:0; }
+    .player-lyrics { min-width:0; min-height:64px; display:flex; flex-direction:column; justify-content:center; gap:3px; overflow:hidden; color:var(--muted); font-size:11px; line-height:1.35; }
+    .player-lyrics .lyric-line { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.42; transition:opacity .22s ease,color .22s ease,transform .22s ease; }
+    .player-lyrics .lyric-line.active { color:#fff; opacity:1; font-size:13px; font-weight:800; transform:translateX(3px); text-shadow:0 0 14px var(--glow); }
+    .player-lyrics .active-word { color:#ffc8ff; text-shadow:0 0 12px rgba(232,121,249,.65); }
+    .player-lyrics .lyrics-placeholder { color:var(--muted); }
+    .player-main { margin-top:12px; }
+    @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; } .player-lyrics { font-size:10px; } .player-lyrics .lyric-line.active { font-size:12px; } .player-cover-wrap { flex-basis:42px; width:42px; height:42px; } }
+
     @media (max-width:380px) { .app { padding-left:14px; padding-right:14px; } .genre { padding:11px; } }
 
   </style>
@@ -331,19 +343,24 @@
     </header>
 
     <section class="player-dock" id="playerDock" hidden aria-label="Музыкальный плеер">
-        <div class="player-head">
-          <div class="player-cover-wrap" id="playerCoverWrap" aria-label="Обложка трека">
-            <span>♫</span>
-            <img class="player-cover" id="playerCover" alt="" hidden>
+        <div class="player-visual-row">
+          <div class="player-lyrics" id="inlineLyrics" aria-live="polite" aria-label="Текст песни">
+            <span class="lyrics-placeholder">Текст песни появится здесь</span>
           </div>
-          <div class="player-meta">
-            <span class="player-track-title" id="playerTrackTitle">Сейчас играет</span>
-            <span class="player-status" id="playerStatus">Готов к воспроизведению</span>
-          </div>
-          <div class="player-head-actions">
-            <button class="player-step-btn" id="playerPrev" type="button" aria-label="Предыдущий трек">⏮</button>
-            <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек">⏭</button>
-            <button class="player-close" id="closePlayer" type="button" aria-label="Закрыть плеер">×</button>
+          <div class="player-head">
+            <div class="player-cover-wrap" id="playerCoverWrap" aria-label="Обложка трека">
+              <span>♫</span>
+              <img class="player-cover" id="playerCover" alt="" hidden>
+            </div>
+            <div class="player-meta">
+              <span class="player-track-title" id="playerTrackTitle">Сейчас играет</span>
+              <span class="player-status" id="playerStatus">Готов к воспроизведению</span>
+            </div>
+            <div class="player-head-actions">
+              <button class="player-step-btn" id="playerPrev" type="button" aria-label="Предыдущий трек">⏮</button>
+              <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек">⏭</button>
+              <button class="player-close" id="closePlayer" type="button" aria-label="Закрыть плеер">×</button>
+            </div>
           </div>
         </div>
         <div class="player-main">
@@ -396,13 +413,6 @@
       <button class="primary-btn" id="createPlaylist">＋ Создать плейлист</button>
       <div class="playlist-list" id="playlistList"></div>
       <div class="empty" id="playlistEmpty" style="margin-top:14px"><div class="empty-icon">♫</div><strong>Создай свою первую подборку</strong><p>Добавляй найденные треки в подборки через кнопку «＋ В плейлист».</p></div>
-    </section>
-
-    <!-- ИСТОРИЯ -->
-    <section class="screen" id="screen-history">
-      <div class="page-head"><div class="eyebrow">НЕДАВНО СЛУШАЛ</div><h1>История</h1><p class="subtitle">Здесь будут твои недавно найденные и скачанные треки.</p></div>
-      <div class="track-list" id="historyList"></div>
-      <div class="empty" id="historyEmpty"><div class="empty-icon">◷</div><strong>История пока пуста</strong><p>Загруженные через приложение треки будут появляться здесь.</p></div>
     </section>
 
     <!-- VIP ЭКРАН -->
@@ -485,7 +495,6 @@
       <button class="nav-item active" data-screen="home"><span class="nav-icon">⌂</span><span>Главная</span></button>
       <button class="nav-item" data-screen="favorites"><span class="nav-icon">♡</span><span>Избранное</span></button>
       <button class="nav-item" data-screen="playlists"><span class="nav-icon">▤</span><span>Плейлисты</span></button>
-      <button class="nav-item" data-screen="history"><span class="nav-icon">◷</span><span>История</span></button>
       <button class="nav-item" data-screen="vip"><span class="nav-icon">👑</span><span>VIP</span></button>
       <button class="nav-item" data-screen="settings"><span class="nav-icon">⚙</span><span>Настройки</span></button>
     </div>
@@ -541,7 +550,7 @@
       const countBadge = $('trackCount');
       const toast = $('toast');
       const state = {
-        favorites: [], history: [], playlists: [], searchLimit: 10,
+        favorites: [], playlists: [], searchLimit: 10,
         nowPlaying: null, queueSource: null, lastSearchResults: [],
         isVip: false, vipExpires: 0, theme: 'default', customAccent: ''
       };
@@ -552,6 +561,8 @@
       const initData = tg && tg.initData ? tg.initData : '';
       let toastTimer;
       let targetDownloadTrack = null;
+      let inlineLyricLines = [];
+      let inlineLyricsFor = '';
 
       function formatClock(seconds) {
         if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -615,6 +626,7 @@
         playerSeek.value = duration ? String(Math.round((current / duration) * 1000)) : '0';
         const percent = duration ? (current / duration) * 100 : 0;
         playerSeek.style.setProperty('--seek-progress', `${percent}%`);
+        renderInlineLyrics();
       }
 
       function streamUrl(track) {
@@ -656,6 +668,70 @@
         }
       }
 
+      function setInlineLyricsMessage(message) {
+        inlineLyricLines = [];
+        $('inlineLyrics').replaceChildren();
+        const label = document.createElement('span');
+        label.className = 'lyrics-placeholder';
+        label.textContent = message;
+        $('inlineLyrics').append(label);
+      }
+
+      function renderInlineLyrics() {
+        const box = $('inlineLyrics');
+        if (!box || !inlineLyricLines.length) return;
+        const duration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
+          ? audioPlayer.duration : Number(state.nowPlaying?.duration) || 0;
+        const progress = duration ? Math.min(1, Math.max(0, audioPlayer.currentTime / duration)) : 0;
+        const active = Math.min(inlineLyricLines.length - 1, Math.floor(progress * inlineLyricLines.length));
+        box.replaceChildren();
+        const lineProgress = Math.min(1, Math.max(0, progress * inlineLyricLines.length - active));
+        [active - 1, active, active + 1].forEach(index => {
+          if (index < 0 || index >= inlineLyricLines.length) return;
+          const line = document.createElement('span');
+          line.className = `lyric-line${index === active ? ' active' : ''}`;
+          if (index === active) {
+            const words = inlineLyricLines[index].split(/(\s+)/);
+            const wordCount = words.filter(word => word.trim()).length;
+            const activeWord = Math.min(wordCount - 1, Math.floor(lineProgress * wordCount));
+            let wordIndex = 0;
+            words.forEach(word => {
+              if (!word.trim()) { line.append(document.createTextNode(word)); return; }
+              const part = document.createElement('span');
+              part.textContent = word;
+              if (wordIndex === activeWord) part.className = 'active-word';
+              line.append(part);
+              wordIndex += 1;
+            });
+          } else {
+            line.textContent = inlineLyricLines[index];
+          }
+          box.append(line);
+        });
+      }
+
+      async function loadInlineLyrics(track) {
+        inlineLyricsFor = track.url || '';
+        inlineLyricLines = [];
+        setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP');
+        if (!state.isVip) return;
+        try {
+          const result = await api(`/api/lyrics?title=${encodeURIComponent(track.title || '')}&artist=${encodeURIComponent(track.uploader || '')}`);
+          if (inlineLyricsFor !== (track.url || '') || state.nowPlaying?.url !== track.url) return;
+          const lyrics = String(result.lyrics || '').trim();
+          if (!lyrics || /не найден/i.test(lyrics)) {
+            setInlineLyricsMessage('Текст песни не найден');
+            return;
+          }
+          let lines = lyrics.split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
+          if (lines.length <= 1 && lyrics.length > 90) lines = lyrics.split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+          inlineLyricLines = lines.length ? lines : [lyrics];
+          renderInlineLyrics();
+        } catch (_) {
+          if (inlineLyricsFor === (track.url || '')) setInlineLyricsMessage('Не удалось загрузить текст песни');
+        }
+      }
+
       async function playTrack(track, source = null) {
         if (!track || !track.url) { notify('Не удалось открыть этот трек.'); return; }
         if (source) state.queueSource = source;
@@ -684,6 +760,7 @@
         $('playerTrackTitle').textContent = `${track.title || 'Без названия'} — ${track.uploader || 'Неизвестен'}`;
         $('playerStatus').textContent = 'Подключаю аудио…';
         setPlayerCover(track.thumbnail);
+        loadInlineLyrics(track);
         playerDock.hidden = false;
         document.body.classList.add('has-player');
         audioPlayer.pause();
@@ -708,7 +785,6 @@
 
       function getCurrentQueue() {
         if (state.queueSource === 'favorites') return state.favorites;
-        if (state.queueSource === 'history') return state.history;
         if (state.queueSource === 'search' && Array.isArray(state.lastSearchResults)) return state.lastSearchResults;
         if (state.favorites.some(item => item.url === state.nowPlaying?.url)) return state.favorites;
         return null;
@@ -751,6 +827,9 @@
         playerDock.hidden = true;
         document.body.classList.remove('has-player');
         state.nowPlaying = null;
+        inlineLyricsFor = '';
+        inlineLyricLines = [];
+        setInlineLyricsMessage('Текст песни появится здесь');
         state.queueSource = null;
         playerStreamRejected = false;
       }
@@ -997,7 +1076,6 @@
           renderCollection('favorites');
           state.favorites.slice(0, 5).forEach(preloadAudio);
         }
-        if (name === 'history') renderCollection('history');
         if (name === 'playlists') renderPlaylists();
       }
       document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => showScreen(button.dataset.screen)));
@@ -1082,7 +1160,6 @@
               body: JSON.stringify({ track, effect: fx })
             });
             notify(res.message || 'Трек отправлен в Telegram!');
-            state.history = [track, ...state.history.filter(item => item.url !== track.url)].slice(0, 50);
           } catch (e) {
             notify(e.message);
           }
@@ -1181,10 +1258,10 @@
         return card;
       }
 
-      function renderCollection(which) {
-        const list = $(which === 'favorites' ? 'favoritesList' : 'historyList');
-        const empty = $(which === 'favorites' ? 'favoritesEmpty' : 'historyEmpty');
-        const tracks = state[which] || [];
+      function renderCollection(which = 'favorites') {
+        const list = $('favoritesList');
+        const empty = $('favoritesEmpty');
+        const tracks = state.favorites || [];
         list.replaceChildren();
         tracks.forEach(track => list.append(createTrackCard(track, which)));
         empty.style.display = tracks.length ? 'none' : 'flex';
@@ -1276,10 +1353,6 @@
           state.lastSearchResults = Array.isArray(data.tracks) ? data.tracks : [];
           data.tracks.forEach(track => list.append(createTrackCard(track, 'search')));
           results.append(heading, list);
-          state.history = data.tracks.concat(state.history.filter(old => !data.tracks.some(t => t.url === old.url))).slice(0, 50);
-          api('/api/history', { method: 'POST', body: JSON.stringify({ tracks: data.tracks }) })
-            .then(result => { if (Array.isArray(result.history)) state.history = result.history; })
-            .catch(error => console.warn('Не удалось сохранить историю:', error));
         } catch (e) {
           results.replaceChildren();
           const empty = document.createElement('div');
@@ -1347,7 +1420,6 @@
           const data = await api('/api/data');
           state.searchLimit = Number(data.search_limit) || 10;
           state.favorites = Array.isArray(data.favorites) ? data.favorites : [];
-          state.history = Array.isArray(data.history) ? data.history : [];
           state.playlists = Array.isArray(data.playlists) ? data.playlists : [];
           state.isVip = !!data.is_vip;
           state.vipExpires = Number(data.vip_expires) || 0;
@@ -1360,7 +1432,6 @@
           applyTheme(state.isVip ? state.theme : 'default');
           loadCustomAccent();
           renderCollection('favorites');
-          renderCollection('history');
           renderPlaylists();
           if (!silent && state.favorites.length > 0) {
             state.favorites.slice(0, 5).forEach(preloadAudio);
@@ -1370,5 +1441,5 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6966e0a19f2bbae',t:'MTc5NzE4MDIyOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6966e0a19f2bbae',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</body>
 </html>
