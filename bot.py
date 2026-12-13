@@ -551,20 +551,35 @@ def fetch_lyrics(title, uploader=""):
           return item["plainLyrics"].strip()
   return None
 
-def fetch_synced_lyrics(title, uploader=""):
+def fetch_synced_lyrics(title, uploader="", duration=None):
   artist, name = split_artist_title(title, uploader)
   if not name:
     return None
+  try:
+    target_duration = float(duration) if duration is not None else 0
+  except (TypeError, ValueError):
+    target_duration = 0
   if artist:
-    data = _http_json("https://lrclib.net/api/get?" + urlencode({"artist_name": artist, "track_name": name}))
+    params = {"artist_name": artist, "track_name": name}
+    if target_duration > 0:
+      params["duration"] = round(target_duration)
+    data = _http_json("https://lrclib.net/api/get?" + urlencode(params))
     if isinstance(data, dict) and data.get("syncedLyrics"):
       return data["syncedLyrics"].strip()
   for q in (f"{artist} {name}".strip(), name):
     data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": q}))
     if isinstance(data, list):
-      for item in data:
-        if isinstance(item, dict) and item.get("syncedLyrics"):
-          return item["syncedLyrics"].strip()
+      candidates = [item for item in data if isinstance(item, dict) and item.get("syncedLyrics")]
+      if not candidates:
+        continue
+      if target_duration > 0:
+        with_duration = [item for item in candidates if isinstance(item.get("duration"), (int, float))]
+        if with_duration:
+          best = min(with_duration, key=lambda item: abs(float(item["duration"]) - target_duration))
+          if abs(float(best["duration"]) - target_duration) > max(8, target_duration * 0.08):
+            continue
+          return best["syncedLyrics"].strip()
+      return candidates[0]["syncedLyrics"].strip()
   return None
 def restore_all_data():
   global active_users, stats_data, audio_cache, user_settings, backup_msg_id, users_offset
@@ -4105,8 +4120,9 @@ def handle_miniapp_lyrics(handler, query_params):
     return api_json(handler, 403, {"error": "👑 Тексты песен доступны только с VIP подпиской."})
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
+  duration = str((query_params.get("duration") or [""])[0])[:16]
   lyrics = fetch_lyrics(title, artist)
-  synced_lyrics = fetch_synced_lyrics(title, artist)
+  synced_lyrics = fetch_synced_lyrics(title, artist, duration)
   if lyrics or synced_lyrics:
     return api_json(handler, 200, {
       "lyrics": (lyrics or synced_lyrics)[:12000],
