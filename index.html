@@ -329,6 +329,7 @@
     .player-lyrics .lyric-line.active { color:#fff; opacity:1; font-size:13px; font-weight:800; transform:translateX(3px); text-shadow:0 0 14px var(--glow); }
     .player-lyrics .active-word { color:#ffc8ff; text-shadow:0 0 12px rgba(232,121,249,.65); }
     .player-lyrics .lyrics-placeholder { color:var(--muted); }
+    .player-lyrics[data-approx="true"]::after { content:"примерная синхронизация"; align-self:flex-end; color:var(--muted); font-size:8px; opacity:.75; }
     .player-main { margin-top:12px; }
     @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(98px,.8fr) minmax(0,1.2fr); gap:8px; } .player-lyrics { font-size:10px; } .player-lyrics .lyric-line.active { font-size:12px; } .player-cover-wrap { flex-basis:56px; width:56px; height:56px; } }
 
@@ -348,8 +349,8 @@
       background:linear-gradient(90deg,#9a7bff 0%,#67cde7 var(--seek-progress,0%),rgba(255,255,255,.16) var(--seek-progress,0%),rgba(255,255,255,.16) 100%);
       transition:background .08s linear;
     }
-    .player-seek::-webkit-slider-thumb { width:12px; height:12px; border-width:2px; box-shadow:0 0 0 1.5px #9a7bff,0 0 10px rgba(103,205,231,.6); }
-    .player-seek::-moz-range-thumb { width:8px; height:8px; border-width:2px; box-shadow:0 0 0 1.5px #9a7bff,0 0 10px rgba(103,205,231,.6); }
+    input[type="range"].player-seek::-webkit-slider-thumb { width:10px; height:10px; border:1px solid #fff; box-shadow:0 0 0 1px #9a7bff,0 0 8px rgba(103,205,231,.55); }
+    input[type="range"].player-seek::-moz-range-thumb { width:8px; height:8px; border:1px solid #fff; box-shadow:0 0 0 1px #9a7bff,0 0 8px rgba(103,205,231,.55); }
     @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(94px,.78fr) minmax(0,1.22fr); gap:8px; } .player-cover-wrap { flex-basis:54px; width:54px; height:54px; } }
 
   </style>
@@ -694,6 +695,7 @@
       function setInlineLyricsMessage(message) {
         inlineLyricLines = [];
         inlineLyricTimes = [];
+        $('inlineLyrics').dataset.approx = 'false';
         $('inlineLyrics').replaceChildren();
         const label = document.createElement('span');
         label.className = 'lyrics-placeholder';
@@ -787,9 +789,35 @@
           if (timedLines.length) {
             inlineLyricLines = timedLines.map(line => line.text);
             inlineLyricTimes = timedLines.map(line => line.time);
+            $('inlineLyrics').dataset.approx = 'false';
             renderInlineLyrics();
           } else {
-            setInlineLyricsMessage('Для этой песни нет текста с таймкодами');
+            let plainLines = lyrics.split(/\r?\n+/).map(line => line.trim()).filter(Boolean);
+            if (plainLines.length <= 1 && lyrics.length > 90) {
+              plainLines = lyrics.split(/(?<=[.!?])\s+/).map(line => line.trim()).filter(Boolean);
+              if (plainLines.length <= 1) {
+                const words = lyrics.split(/\s+/);
+                plainLines = [];
+                for (let i = 0; i < words.length; i += 7) plainLines.push(words.slice(i, i + 7).join(' '));
+              }
+            }
+            if (!plainLines.length) {
+              setInlineLyricsMessage('Текст песни не найден');
+              return;
+            }
+            inlineLyricLines = plainLines;
+            const duration = Number(track.duration) || Number(audioPlayer.duration) || 180;
+            const intro = Math.min(2.5, Math.max(0.8, duration * 0.035));
+            const weights = plainLines.map(line => Math.max(1, (line.match(/\S+/g) || []).length + (line.match(/[,;.!?]/g) || []).length * 0.35));
+            const weightTotal = weights.reduce((sum, value) => sum + value, 0) || 1;
+            let elapsedWeight = 0;
+            inlineLyricTimes = weights.map(weight => {
+              const time = intro + (Math.max(0, duration - intro) * elapsedWeight / weightTotal);
+              elapsedWeight += weight;
+              return time;
+            });
+            $('inlineLyrics').dataset.approx = 'true';
+            renderInlineLyrics();
           }
         } catch (_) {
           if (inlineLyricsFor === (track.url || '')) setInlineLyricsMessage('Не удалось загрузить текст песни');
