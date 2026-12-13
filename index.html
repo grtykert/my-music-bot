@@ -273,7 +273,7 @@
     .sync-chip.exact { color:#7ee2a8; border-color:#7ee2a855; }
     .sync-chip.approx { color:#f2c66d; border-color:#f2c66d55; }
     .sync-shift { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:999px; }
-    .sync-shift button { width:28px; height:24px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:13px; font-weight:800; cursor:pointer; }
+    .sync-shift button { width:38px; height:26px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:12px; font-weight:800; cursor:pointer; }
     .sync-shift button:active { background:var(--accent-grad); color:white; }
     .sync-shift .shift-value { min-width:52px; padding:0 2px; border:0; background:transparent; text-align:center; font-size:10.5px; font-weight:800; color:var(--muted); cursor:pointer; }
     .player-lyrics .lyrics-placeholder { white-space:normal; opacity:.85; font-weight:600; }
@@ -586,9 +586,9 @@
     <div class="lyrics-sheet-foot">
       <span class="sync-chip" id="lyricSyncChip">—</span>
       <span class="sync-shift" role="group" aria-label="Коррекция синхронизации">
-        <button type="button" id="lyricShiftMinus" aria-label="Текст раньше на 0.5 секунды">−</button>
+        <button type="button" id="lyricShiftMinus" aria-label="Текст раньше на 1 секунду">−1</button>
         <button type="button" class="shift-value" id="lyricShiftValue" title="Сбросить коррекцию">0.0 с</button>
-        <button type="button" id="lyricShiftPlus" aria-label="Текст позже на 0.5 секунды">+</button>
+        <button type="button" id="lyricShiftPlus" aria-label="Текст позже на 1 секунду">+1</button>
       </span>
     </div>
   </div>
@@ -663,6 +663,10 @@
         const actual = Number(audioPlayer.duration);
         if (!track || !Number.isFinite(expected) || expected <= 0 ||
             !Number.isFinite(actual) || actual <= 0) return true;
+        // После смены src плеер ещё какое-то время отдаёт duration ПРЕДЫДУЩЕГО
+        // файла — сравнивать с ней нельзя, иначе трек ошибочно отклоняется
+        // до того, как пришли метаданные нового аудио.
+        if (audioMetaForUrl !== (track.url || '')) return true;
 
         const allowedDifference = Math.max(12, expected * 0.20);
         const difference = Math.abs(actual - expected);
@@ -721,7 +725,9 @@
 
       const preloadedUrls = new Set();
       function preloadAudio(track) {
-        if (!track || !track.url || preloadedUrls.has(track.url)) return;
+        if (!track || !track.url) return;
+        prefetchLyrics(track);
+        if (preloadedUrls.has(track.url)) return;
         preloadedUrls.add(track.url);
         try {
           const a = new Audio();
@@ -748,11 +754,15 @@
       // аудиофайла; поверх них накладывается пользовательская поправка lyricShift.
       let lyricBaseLines = [];
       let lyricBaseTimes = [];
+      // Кэш по URL трека: текст отдаётся мгновенно при повторном открытии,
+      // а подтверждённый по реальной длительности текст не запрашивается повторно.
+      const lyricsPrefetch = {};      // url -> promise<данные> | данные
+      const lyricsConfirmed = {};     // url -> подтверждённый текст
+      let audioMetaForUrl = '';       // для какого трека audioPlayer.duration уже настоящая
+      let audioMetaWaiters = [];      // колбэки, ждущие метаданные текущего трека
       let lyricSyncQuality = 'none'; // none | exact | approx
-      let lyricConfirmed = false;    // запрашивали ли текст уже по реальной длительности аудио
       let lyricFetchToken = 0;
       let lyricShift = 0;
-      let lyricPendingRefine = null;
       let lyricActiveIndex = -1;
       let lyricUserScrolledAt = 0;
       let lyricAutoScroll = true;
@@ -863,6 +873,29 @@
         return Number.isFinite(position) && position > 0 ? position : 0;
       }
 
+      // Реальная длительность текущего трека. После смены src audioPlayer.duration
+      // ещё какое-то время показывает длительность ПРЕДЫДУЩЕГО файла — ждём метаданные.
+      function waitForAudioMetadata(timeoutMs = 9000) {
+        const track = state.nowPlaying;
+        if (!track || !track.url) return Promise.resolve(0);
+        return new Promise(resolve => {
+          let settled = false;
+          const finish = value => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            audioMetaWaiters = audioMetaWaiters.filter(item => item !== finish);
+            resolve(value);
+          };
+          const timer = setTimeout(() => finish(Number(audioPlayer.duration) || 0), timeoutMs);
+          if (audioMetaForUrl === track.url) {
+            const known = Number(audioPlayer.duration) || 0;
+            if (Number.isFinite(known) && known > 0) { finish(known); return; }
+          }
+          audioMetaWaiters.push(finish);
+        });
+      }
+
       function findLyricIndex(position) {
         if (!lyricBaseTimes.length) return -1;
         const firstAt = adjustedLineTime(0);
@@ -899,6 +932,26 @@
           deduped.push(item);
         });
         return deduped;
+      }
+
+      // Единый рендер по уже полученному ответу (используется и кэшем предзагрузки).
+      function applyLyricsData(track, data, sourceDuration) {
+        if (!data) return false;
+        const timedLines = data.timedLines || [];
+        state.lastLyricsServedDuration = Number(sourceDuration) || 0;
+        if (timedLines.length >= 4) {
+          renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
+          return true;
+        }
+        if (data.plainText) {
+          renderPlainLyrics(track, data.plainText);
+          return true;
+        }
+        if (timedLines.length) {
+          renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
+          return true;
+        }
+        return false;
       }
 
       function setInlineLyricsMessage(message, loading = false) {
@@ -1049,16 +1102,42 @@
         }
       }
 
+      // Подстройка: клик = 1 с, удержание = шаг 0.1 с (точно выставить сдвиг).
+      function bindLyricShiftButton(buttonId, direction) {
+        const button = $(buttonId);
+        if (!button) return;
+        let holdTimer = null;
+        let fineTimer = null;
+        const canShift = () => Boolean(inlineLyricTimes.length && lyricSyncQuality !== 'none');
+        const step = () => {
+          if (!canShift()) {
+            notify('Текст без меток времени — коррекция недоступна.');
+            return;
+          }
+          adjustLyricShift(direction * (fineTimer ? 0.1 : 1));
+        };
+        button.addEventListener('pointerdown', event => {
+          event.preventDefault();
+          step();
+          holdTimer = setTimeout(() => {
+            fineTimer = setInterval(step, 90);
+            if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+          }, 450);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(name => {
+          button.addEventListener(name, () => {
+            clearTimeout(holdTimer);
+            clearInterval(fineTimer);
+            holdTimer = null;
+            fineTimer = null;
+          });
+        });
+      }
+
       function bindLyricsSheetControls() {
         $('lyricsSheetClose').addEventListener('click', closeLyricsSheet);
-        $('lyricShiftMinus').addEventListener('click', () => {
-          if (!inlineLyricTimes.length) { notify('Текст без меток времени — коррекция недоступна.'); return; }
-          adjustLyricShift(-0.5);
-        });
-        $('lyricShiftPlus').addEventListener('click', () => {
-          if (!inlineLyricTimes.length) { notify('Текст без меток времени — коррекция недоступна.'); return; }
-          adjustLyricShift(0.5);
-        });
+        bindLyricShiftButton('lyricShiftMinus', -1);
+        bindLyricShiftButton('lyricShiftPlus', 1);
         $('lyricShiftValue').addEventListener('click', () => {
           lyricShift = 0;
           saveLyricShift();
@@ -1112,83 +1191,138 @@
         lyricUserScrolledAt = performance.now();
       }
 
-      async function loadInlineLyrics(track, extra = {}) {
-        lyricFetchToken += 1;
-        const token = lyricFetchToken;
-        inlineLyricsFor = track.url || '';
-        lyricConfirmed = false;
-        loadLyricShift();
-        setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP', state.isVip);
-        if (!state.isVip) return;
-        await fetchLyricsForTrack(track, token, extra.confirmDuration);
-      }
-
-      async function fetchLyricsForTrack(track, token, confirmWithDuration = false) {
+      function makeLyricsRequest(track, confirmWithDuration = false, knownAudioDuration = 0) {
+        const realAudio = knownAudioDuration > 0
+          ? knownAudioDuration
+          : (audioMetaForUrl === (track.url || '') ? Number(audioPlayer.duration) || 0 : 0);
         const query = new URLSearchParams({
           title: track.title || '',
           artist: track.uploader || '',
           duration: track.duration != null ? String(track.duration) : '',
           url: track.url || '',
-          audio: confirmWithDuration ? String(Number(audioPlayer.duration) || 0) : '',
+          audio: confirmWithDuration && realAudio > 0 ? String(realAudio) : '',
           t: String(Date.now()),
         });
-        try {
-          const result = await api(`/api/lyrics?${query.toString()}`);
-          if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
-          const syncedText = String(result.synced_lyrics || '').trim();
-          const timedLines = parseLrcTimestamps(syncedText);
-          // «Сырой» текст: убираем служебные строки вида [Verse], [Chorus] и метки.
-          const plainFallback = String(result.lyrics || '').replace(/\r/g, '')
-            .split('\n')
-            .map(line => line.replace(/\[\d{1,3}:\d{1,2}(?:[.,]\d{1,3})?\]/g, '').trim())
-            .filter(line => line && !/^\[[^\]]{1,40}\]$/.test(line))
-            .join('\n')
-            .trim();
-          const hasLyrics = (plainFallback && !/не найден/i.test(plainFallback)) || timedLines.length > 0;
-          if (!hasLyrics) {
-            setInlineLyricsMessage('Текст песни не найден в базе');
-            return;
-          }
-          state.lastLyricsServedDuration = Number(result.synced_duration) || 0;
-          let renderedAny = false;
-          if (timedLines.length >= 4) {
-            renderSyncedLyrics(track, timedLines, Number(result.synced_duration) || 0);
-            renderedAny = true;
-          } else if (plainFallback) {
-            renderPlainLyrics(track, plainFallback);
-            renderedAny = true;
-          } else if (timedLines.length) {
-            renderSyncedLyrics(track, timedLines, Number(result.synced_duration) || 0);
-            renderedAny = true;
-          }
-          if (!renderedAny) {
-            setInlineLyricsMessage('Текст песни не найден в базе');
-            return;
-          }
-          // Первичный ответ пришёл без точной длительности аудио (она ещё не загрузилась)
-          // или версия текста «сдвинута» относительно файла — уточняем по реальной длительности.
-          maybeRefineLyricsWithAudioDuration(track, token, confirmWithDuration);
-        } catch (error) {
-          if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
-          setInlineLyricsMessage(error.message || 'Не удалось загрузить текст песни');
-        }
+        return api(`/api/lyrics?${query.toString()}`);
       }
 
-      function maybeRefineLyricsWithAudioDuration(track, token, alreadyConfirmed) {
-        if (alreadyConfirmed || lyricConfirmed) return;
-        const realDuration = Number(audioPlayer.duration);
-        if (!Number.isFinite(realDuration) || realDuration < 20) {
-          // Метаданные ещё не загрузились — попробуем повторно после loadedmetadata.
-          lyricPendingRefine = { track, token };
+      // Забираем текст заранее — при наведении/прелоаде/буферизации следующего трека.
+      function prefetchLyrics(track) {
+        if (!track || !track.url || !state.isVip) return;
+        if (lyricsPrefetch[track.url] || lyricsConfirmed[track.url]) return;
+        const promise = makeLyricsRequest(track, false);
+        lyricsPrefetch[track.url] = promise;
+        promise.then(result => {
+          if (result) lyricsPrefetch[track.url] = result;
+          else delete lyricsPrefetch[track.url];
+        }).catch(() => {
+          delete lyricsPrefetch[track.url];
+        });
+      }
+
+      async function loadInlineLyrics(track, extra = {}) {
+        lyricFetchToken += 1;
+        const token = lyricFetchToken;
+        inlineLyricsFor = track.url || '';
+
+        loadLyricShift();
+        setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP', state.isVip);
+        if (!state.isVip) return;
+
+        // 1) Подтверждённый текст — мгновенно.
+        if (lyricsConfirmed[track.url]) {
+          applyLyricsData(track, lyricsConfirmed[track.url].data, lyricsConfirmed[track.url].sourceDuration);
           return;
         }
-        const servedDuration = Number(state.lastLyricsServedDuration) || 0;
-        const servedKnown = Number.isFinite(servedDuration) && servedDuration > 0;
-        const drift = servedKnown ? Math.abs(servedDuration - realDuration) : 0;
-        if (lyricSyncQuality === 'approx' || !servedKnown || drift > Math.max(2, realDuration * 0.01)) {
-          lyricConfirmed = true;
-          fetchLyricsForTrack(track, token, true);
+        // 2) Уже полученный из предзагрузки — мгновенно, без запроса.
+        //    Если сервер прислал длительность другой версии — не показываем
+        //    «поехавший» текст, а перезапрашиваем ниже по реальной длительности.
+        const prefetched = lyricsPrefetch[track.url];
+        const knownDuration = Number(track.duration) || 0;
+        if (prefetched && typeof prefetched.then !== 'function') {
+          const prefetchedSource = Number(prefetched.synced_duration) || 0;
+          const prefetchedFits = !(knownDuration > 0 && prefetchedSource > 0) ||
+            Math.abs(prefetchedSource - knownDuration) <= Math.max(2, knownDuration * 0.02);
+          if (prefetchedFits) {
+            const parsedPrefetch = parseLyricsResponse(prefetched);
+            applyLyricsData(track, parsedPrefetch, prefetchedSource);
+            if (lyricSyncQuality === 'exact') {
+              lyricsConfirmed[track.url] = { data: parsedPrefetch, sourceDuration: prefetchedSource };
+                  return;
+            }
+          }
         }
+
+        // 3) Ждём реальную длительность именно ЭТОГО трека, чтобы не взять
+        // текст версии предыдущего файла (главная причина «рано/поздно»).
+        // audioPlayer.duration после смены src ещё показывает длину ПРЕДЫДУЩЕГО
+        // файла — ориентируемся только на метаданные текущего трека.
+        const audioDuration = await waitForAudioMetadata(9000);
+        if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+
+        // 4) Используем результат предзагрузки, только если длительность трека
+        //    совпадает или ещё неизвестна. Иначе текст версии «не того монтажа»
+        //    и поедет по времени — делаем запрос заново.
+        const inFlight = lyricsPrefetch[track.url];
+        const trackDuration = Number(track.duration) || 0;
+        let result = null;
+        try {
+          const prefetchedReady = inFlight && typeof inFlight.then !== 'function';
+          const prefetchedMatches = prefetchedReady && audioDuration > 0 && trackDuration > 0
+            ? Math.abs((Number(inFlight.synced_duration) || trackDuration) - audioDuration) <= Math.max(2, audioDuration * 0.02)
+            : true;
+          if (prefetchedReady && prefetchedMatches) result = inFlight;
+          else if (inFlight && typeof inFlight.then === 'function' && !trackDuration) result = await inFlight;
+          else {
+            const promise = makeLyricsRequest(track, audioDuration > 0, audioDuration);
+            lyricsPrefetch[track.url] = promise;
+            result = await promise;
+          }
+        } catch (_) { result = null; }
+        if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+        if (!result) {
+          setInlineLyricsMessage('Не удалось загрузить текст песни');
+          return;
+        }
+        let parsed = parseLyricsResponse(result);
+        if (!parsed) {
+          setInlineLyricsMessage('Текст песни не найден в базе');
+          return;
+        }
+        // Ответ мог прийти по устаревшей/неточной длительности: сразу перезапрашиваем
+        // по реальной длительности файла, чтобы не показывать «поехавший» текст.
+        if (audioDuration > 0 && parsed.sourceDuration > 0 &&
+            Math.abs(parsed.sourceDuration - audioDuration) > Math.max(3, audioDuration * 0.02)) {
+          const verified = await makeLyricsRequest(track, true, audioDuration).catch(() => null);
+          if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+          const verifiedParsed = verified ? parseLyricsResponse(verified) : null;
+          if (verifiedParsed && (verifiedParsed.timedLines || []).length >= 4) {
+            parsed = verifiedParsed;
+            result = verified;
+            lyricsPrefetch[track.url] = verified;
+          } else {
+            lyricsPrefetch[track.url] = result;
+          }
+        } else {
+          lyricsPrefetch[track.url] = result;
+        }
+        lyricsConfirmed[track.url] = { data: parsed, sourceDuration: parsed.sourceDuration };
+        applyLyricsData(track, parsed, parsed.sourceDuration);
+      }
+
+      function parseLyricsResponse(result) {
+        const syncedText = String(result.synced_lyrics || '').trim();
+        const timedLines = parseLrcTimestamps(syncedText);
+        // «Сырой» текст: убираем служебные строки вида [Verse], [Chorus] и метки.
+        const plainText = String(result.lyrics || '').replace(/\r/g, '')
+          .split('\n')
+          .map(line => line.replace(/\[\d{1,3}:\d{1,2}(?:[.,]\d{1,3})?\]/g, '').trim())
+          .filter(line => line && !/^\[[^\]]{1,40}\]$/.test(line))
+          .join('\n')
+          .trim();
+        const hasPlain = Boolean(plainText) && !/не найден/i.test(plainText);
+        if (!hasPlain && !timedLines.length) return null;
+        return { timedLines, plainText: hasPlain ? plainText : '', sourceDuration: Number(result.synced_duration) || 0, synced_duration: Number(result.synced_duration) || 0 };
       }
 
       function renderSyncedLyrics(track, timedLines, sourceDuration) {
@@ -1267,6 +1401,7 @@
         document.body.classList.add('has-player');
         audioPlayer.pause();
         audioPlayer.src = streamUrl(track);
+        audioMetaForUrl = '';
         audioPlayer.load();
         updatePlayerControls();
 
@@ -1330,7 +1465,7 @@
         document.body.classList.remove('has-player');
         state.nowPlaying = null;
         inlineLyricsFor = '';
-        lyricPendingRefine = null;
+        audioMetaForUrl = '';
         setInlineLyricsMessage('');
         closeLyricsSheet();
         state.queueSource = null;
@@ -1365,24 +1500,46 @@
         if (duration) audioPlayer.currentTime = (Number(playerSeek.value) / 1000) * duration;
       });
       audioPlayer.addEventListener('timeupdate', updatePlayerControls);
-      audioPlayer.addEventListener('loadedmetadata', () => {
-        if (!validatePlayerDuration()) return;
-        updatePlayerControls();
-        if (lyricPendingRefine) {
-          const pending = lyricPendingRefine;
-          lyricPendingRefine = null;
-          if (state.nowPlaying && pending.track.url === (state.nowPlaying.url || '') && inlineLyricsFor === (pending.track.url || '')) {
-            maybeRefineLyricsWithAudioDuration(pending.track, pending.token, false);
+      function noteAudioMetadata() {
+        const track = state.nowPlaying;
+        const real = Number(audioPlayer.duration);
+        if (!track || !Number.isFinite(real) || real <= 0) return;
+        audioMetaForUrl = track.url || '';
+        const waiters = audioMetaWaiters;
+        audioMetaWaiters = [];
+        waiters.forEach(callback => {
+          try { callback(real); } catch (_) {}
+        });
+        // Если текст уже на экране, но от версии другой длительности — подстраиваем метки.
+        if (inlineLyricLines.length && lyricSyncQuality === 'exact' && Number(state.lastLyricsServedDuration) > 0) {
+          const served = Number(state.lastLyricsServedDuration);
+          if (Math.abs(served - real) > Math.max(2, real * 0.01)) {
+            const ratio = real / served;
+            if (ratio > 0.9 && ratio < 1.1 && Math.abs(ratio - 1) > 0.004) {
+              lyricBaseTimes = lyricBaseTimes.map(time => time * ratio);
+              applyLyricShift();
+              lyricActiveIndex = -1;
+              renderInlineLyrics();
+              if (lyricsSheetOpen) renderLyricsSheet(true);
+            }
           }
         }
+      }
+
+      audioPlayer.addEventListener('loadedmetadata', () => {
+        if (!validatePlayerDuration()) return;
+        noteAudioMetadata();
+        updatePlayerControls();
         if (lyricsSheetOpen) renderLyricsSheet(true);
       });
       audioPlayer.addEventListener('durationchange', () => {
         if (!validatePlayerDuration()) return;
+        noteAudioMetadata();
         updatePlayerControls();
       });
       audioPlayer.addEventListener('play', () => {
         if (!validatePlayerDuration()) return;
+        noteAudioMetadata();
         updatePlayerControls();
         renderInlineLyrics();
         renderLyricsSheet(true);
