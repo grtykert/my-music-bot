@@ -645,20 +645,23 @@ def _lrclib_entry(title, uploader="", duration=None):
       continue
     item_duration = item.get("duration")
     duration_score = 0.5
+    duration_mismatch = False
     if target_duration > 0 and isinstance(item_duration, (int, float)):
       difference = abs(float(item_duration) - target_duration)
-      if difference > max(8, target_duration * 0.10):
-        continue
-      duration_score = max(0, 1 - difference / max(8, target_duration * 0.10))
+      duration_tolerance = max(8, target_duration * 0.10)
+      duration_mismatch = difference > duration_tolerance
+      duration_score = 0 if duration_mismatch else max(0, 1 - difference / duration_tolerance)
     score = title_score * 0.55 + artist_score * 0.25 + duration_score * 0.20
     if score > best_score:
-      best, best_score = item, score
+      best = dict(item)
+      best["_duration_mismatch"] = duration_mismatch
+      best_score = score
   return best
 
 def fetch_lyrics_bundle(title, uploader="", duration=None):
   entry = _lrclib_entry(title, uploader, duration)
   plain = str(entry.get("plainLyrics") or "").strip() if entry else ""
-  synced = str(entry.get("syncedLyrics") or "").strip() if entry else ""
+  synced = str(entry.get("syncedLyrics") or "").strip() if entry and not entry.get("_duration_mismatch") else ""
   if not plain and synced:
     plain = re.sub(r"\[\d{1,2}:\d{2}(?:[.,]\d{1,3})?\]", "", synced).strip()
 
