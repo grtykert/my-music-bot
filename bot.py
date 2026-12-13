@@ -535,6 +535,60 @@ def split_artist_title(title, uploader=""):
     left, right = clean.split(" - ", 1)
     artist, name = left.strip(), right.strip()
   return artist, name
+def fetch_lyrics_lyricscom(title, uploader=""):
+  artist, name = split_artist_title(title, uploader)
+  if not name:
+    return None
+  query = f"{artist} {name}".strip()
+  search_url = "https://www.lyrics.com/serp.php?" + urlencode({"st": query})
+  try:
+    page = _fetch_lyricscom_html(search_url, timeout=8, max_bytes=2 * 1024 * 1024)
+  except Exception as e:
+    print(f"Поиск текста песни в Lyrics.com недоступен: {e!r}")
+    return None
+  pattern = re.compile(
+    r"<a\b[^>]*href=[\"'](?P<href>[^\"']*/lyric/\d+[^\"']*)[\"'][^>]*>(?P<title>.*?)</a>",
+    re.I | re.S
+  )
+  name_tokens = set(norm_text(name).split())
+  candidates = []
+  seen = set()
+  for match in pattern.finditer(page):
+    href = unescape(match.group("href"))
+    url = urljoin("https://www.lyrics.com", href)
+    candidate_title = re.sub(r"<[^>]+>", " ", match.group("title"))
+    candidate_title = re.sub(r"\s+", " ", unescape(candidate_title)).strip()
+    if not url or url in seen or not candidate_title:
+      continue
+    seen.add(url)
+    title_tokens = set(norm_text(candidate_title).split())
+    overlap = len(name_tokens & title_tokens) / max(1, len(name_tokens))
+    if overlap >= 0.5 or norm_text(name) in norm_text(candidate_title):
+      candidates.append((overlap, url))
+    if len(candidates) >= 4:
+      break
+  candidates.sort(reverse=True)
+  for _, url in candidates:
+    try:
+      song_page = _fetch_lyricscom_html(url, timeout=7, max_bytes=1024 * 1024)
+      block = re.search(
+        r"<(?:pre|div)\b[^>]*id=[\"']lyric-body-text[\"'][^>]*>(.*?)</(?:pre|div)>",
+        song_page,
+        re.I | re.S
+      )
+      if not block:
+        continue
+      text = re.sub(r"<br\s*/?>", "\n", block.group(1), flags=re.I)
+      text = re.sub(r"</p\s*>", "\n", text, flags=re.I)
+      text = re.sub(r"<[^>]+>", "", text)
+      text = unescape(text)
+      text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
+      if len(text) >= 40:
+        return text[:12000]
+    except Exception as e:
+      print(f"Не удалось получить текст с Lyrics.com: {e!r}")
+  return None
+
 def fetch_lyrics(title, uploader=""):
   artist, name = split_artist_title(title, uploader)
   if not name:
@@ -549,7 +603,11 @@ def fetch_lyrics(title, uploader=""):
       for item in data:
         if isinstance(item, dict) and item.get("plainLyrics"):
           return item["plainLyrics"].strip()
-  return None
+  if artist:
+    data = _http_json("https://api.lyrics.ovh/v1/" + quote(artist, safe="") + "/" + quote(name, safe=""))
+    if isinstance(data, dict) and data.get("lyrics"):
+      return str(data["lyrics"]).strip()[:12000]
+  return fetch_lyrics_lyricscom(title, uploader)
 
 def fetch_synced_lyrics(title, uploader="", duration=None):
   artist, name = split_artist_title(title, uploader)
