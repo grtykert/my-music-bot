@@ -528,12 +528,18 @@ def _http_json(url, timeout=8):
     return None
 def split_artist_title(title, uploader=""):
   clean = re.sub(r"[\(\[][^\)\]]*[\)\]]", "", title or "")
-  clean = re.sub(r"(?i)\b(official|audio|video|lyrics|lyric video|prod\.?\s.*)$", "", clean).strip(" -–—|")
+  clean = re.sub(r"(?i)\b(official|audio|video|lyrics|lyric video|prod\.?\s.*)$", "", clean).strip(" -–—|·")
   artist = (uploader or "").strip()
   name = clean.strip()
-  if " - " in clean:
-    left, right = clean.split(" - ", 1)
-    artist, name = left.strip(), right.strip()
+  # Support common title formats from video platforms: Artist - Title,
+  # Artist – Title, Artist | Title, and Title by Artist.
+  parts = re.split(r"\s+[-–—|·]\s+", clean, maxsplit=1)
+  if len(parts) == 2:
+    artist, name = parts[0].strip(), parts[1].strip()
+  else:
+    by_match = re.match(r"(?is)^(.+?)\s+by\s+(.+)$", clean)
+    if by_match:
+      name, artist = by_match.group(1).strip(), by_match.group(2).strip()
   return artist, name
 def fetch_lyrics_lyricscom(title, uploader=""):
   artist, name = split_artist_title(title, uploader)
@@ -626,7 +632,14 @@ def _lrclib_entry(title, uploader="", duration=None):
     if isinstance(direct, dict):
       candidates.append(direct)
 
-  for query in (f"{artist} {name}".strip(), name):
+  # Try both normalized title/artist and the original video title. Uploaders
+  # often include channel names or extra tags, so also search title alone.
+  queries = []
+  for query in (f"{artist} {name}".strip(), name, title):
+    query = re.sub(r"\s+", " ", str(query or "")).strip()
+    if query and query.casefold() not in {item.casefold() for item in queries}:
+      queries.append(query)
+  for query in queries:
     data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": query}))
     if isinstance(data, list):
       candidates.extend(item for item in data if isinstance(item, dict))
