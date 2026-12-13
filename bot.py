@@ -29,6 +29,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 import static_ffmpeg
 static_ffmpeg.add_paths()
+try:
+    import lyrics_aligner
+except Exception as _aligner_error:
+    lyrics_aligner = None
+    print(f"Авто-выравнивание текста недоступно: {_aligner_error!r}")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 class DummyHandler(BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
@@ -73,6 +78,9 @@ class DummyHandler(BaseHTTPRequestHandler):
         return
       if parsed.path == "/api/lyrics":
         handle_miniapp_lyrics(self, parse_qs(parsed.query))
+        return
+      if parsed.path == "/api/lyrics/align":
+        handle_miniapp_lyrics_align(self, parse_qs(parsed.query))
         return
     except Exception as e:
       print(f"Ошибка GET {parsed.path}: {e!r}")
@@ -4502,6 +4510,56 @@ def _schedule_soundcloud_lyrics(track_url, cache_key):
         _LYRICS_PENDING.pop(cache_key, None)
       event.set()
   threading.Thread(target=worker, daemon=True).start()
+
+def handle_miniapp_lyrics_align(handler, query_params):
+  """Авто-выравнивание текста по аудио (faster-whisper).
+
+  GET /api/lyrics/align?title=..&artist=..&url=..[&text=..]
+  Возвращает реальные метки строк, найденные по звучанию.
+  """
+  user = validate_miniapp_request(handler)
+  if not user:
+    return api_json(handler, 401, {"error": "Открой приложение через Telegram."})
+  if not is_user_vip(user["id"]):
+    return api_json(handler, 403, {"error": "👑 Тексты песен доступны только с VIP подпиской."})
+  if lyrics_aligner is None or not lyrics_aligner.is_available():
+    return api_json(handler, 503, {
+      "error": "Авто-выравнивание не установлено на сервере.",
+      "hint": "pip install faster-whisper",
+    })
+  title = str((query_params.get("title") or [""])[0])[:200]
+  artist = str((query_params.get("artist") or [""])[0])[:120]
+  track_url = str((query_params.get("url") or [""])[0])[:1000]
+  text = str((query_params.get("text") or [""])[0])[:12000]
+  duration = str((query_params.get("duration") or [""])[0])[:20]
+
+  # Текст: либо переданный клиентом, либо достаём из базы.
+  lyric_source = "client"
+  if not text.strip():
+    lyric_source = "database"
+    plain, synced, _ = fetch_lyrics_detailed(title, artist, duration)
+    text = plain or _lrc_to_plain_text(synced) or ""
+  if not text.strip():
+    return api_json(handler, 404, {"error": "Нет текста для выравнивания."})
+  if not (track_url.startswith("https://") or track_url.startswith("/")):
+    return api_json(handler, 400, {"error": "Нужна корректная ссылка на трек."})
+
+  try:
+    result = lyrics_aligner.run_alignment(track_url, text, duration)
+  except Exception as e:
+    print(f"Ошибка авто-выравнивания: {e!r}")
+    return api_json(handler, 502, {"error": "Не удалось распознать аудио."})
+  if not result:
+    return api_json(handler, 200, {"aligned": False, "reason": "low_confidence"})
+  api_json(handler, 200, {
+    "aligned": True,
+    "lines": result["lines"],
+    "confidence": result["confidence"],
+    "matched": result["matched"],
+    "total_lines": result["total_lines"],
+    "source": result["source"],
+    "lyrics_source": lyric_source,
+  })
 
 def handle_miniapp_lyrics(handler, query_params):
   user = validate_miniapp_request(handler)
