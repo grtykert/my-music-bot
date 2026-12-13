@@ -614,78 +614,217 @@ def _text_match_ratio(target, candidate):
   overlap = len(target_tokens & candidate_tokens) / max(1, len(target_tokens))
   return max(overlap, SequenceMatcher(None, target_norm, candidate_norm).ratio())
 
-def _lrclib_entry(title, uploader="", duration=None):
-  artist, name = split_artist_title(title, uploader)
+LRC_STAMP_RE = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.,](\d{1,3}))?\]")
+LRC_OFFSET_RE = re.compile(r"\[offset:\s*([+-]?\d+)\]", re.I)
+
+def _lrc_seconds(minutes, seconds, fraction=""):
+  fraction = re.sub(r"\D", "", fraction or "")[:3].ljust(3, "0")
+  return int(minutes) * 60 + int(seconds) + int(fraction) / 1000.0
+
+def parse_lrc_timestamps(lrc_text):
+  """Разбирает LRC в список (time, text) с учётом тегов [offset:] и мульти-меток."""
+  if not lrc_text:
+    return []
+  offset_match = LRC_OFFSET_RE.search(lrc_text)
+  offset = int(offset_match.group(1)) / 1000.0 if offset_match else 0.0
+  lines = []
+  for raw in str(lrc_text).replace("\r", "").split("\n"):
+    stamps = list(LRC_STAMP_RE.finditer(raw))
+    if not stamps:
+      continue
+    text = LRC_STAMP_RE.sub("", raw).strip()
+    if not text:
+      continue
+    for stamp in stamps:
+      stamp_time = _lrc_seconds(stamp.group(1), stamp.group(2), stamp.group(3)) - offset
+      lines.append((max(0.0, stamp_time), text))
+  lines.sort(key=lambda item: item[0])
+  deduped = []
+  for stamp_time, text in lines:
+    if deduped and abs(deduped[-1][0] - stamp_time) < 0.001 and deduped[-1][1] == text:
+      continue
+    deduped.append((stamp_time, text))
+  return deduped
+
+def _lrc_to_plain_text(lrc_text):
+  lines = []
+  for raw in str(lrc_text or "").replace("\r", "").split("\n"):
+    raw = raw.strip()
+    if not raw or raw.startswith("["):
+      continue
+    lines.append(raw)
+  return "\n".join(lines).strip()
+
+def _duration_close(candidate_duration, target_duration, tolerance=None):
+  try:
+    candidate = float(candidate_duration)
+    target = float(target_duration)
+  except (TypeError, ValueError):
+    return False
+  if candidate <= 0 or target <= 0:
+    return False
+  limit = tolerance if tolerance is not None else max(10.0, target * 0.15)
+  return abs(candidate - target) <= limit
+
+def _lrclib_content_score(item):
+  """Оценивает «полноту» записи: одна строка текста на 4 минуты — явный мусор."""
+  synced = str(item.get("syncedLyrics") or "").strip()
+  if synced:
+    line_count = len(parse_lrc_timestamps(synced))
+    if line_count >= 12:
+      return 1.0
+    return max(0.05, line_count / 12.0)
+  plain = str(item.get("plainLyrics") or "").strip()
+  if plain:
+    return min(0.6, len(plain) / 400.0 * 0.6)
+  return 0.0
+
+def _matching_lrclib_item(items, name, artist, target_duration):
+  """Выбирает из выдачи LRCLIB самый подходящий элемент.
+
+  Учитываем совпадение названия/исполнителя/длительности и полноту текста:
+  иначе точное совпадение длительности с «однострочной» записью-мусором
+  побеждает нормальную версию с полным синхронным текстом.
+  """
+  best = None
+  best_score = -1.0
+  for item in items or []:
+    if not isinstance(item, dict):
+      continue
+    title_score = _text_match_ratio(name, str(item.get("trackName") or ""))
+    artist_score = _text_match_ratio(artist, str(item.get("artistName") or "")) if artist else 0.75
+    if title_score < 0.55:
+      continue
+    if artist and artist_score < 0.45:
+      continue
+    duration_score = 0.5
+    item_duration = item.get("duration")
+    if target_duration and isinstance(item_duration, (int, float)):
+      diff = abs(float(item_duration) - float(target_duration))
+      tolerance = max(10.0, float(target_duration) * 0.15)
+      duration_score = max(0.0, 1.0 - diff / tolerance)
+    has_synced = 1.0 if item.get("syncedLyrics") else 0.0
+    content_score = _lrclib_content_score(item)
+    score = (title_score * 0.40 + artist_score * 0.17 + duration_score * 0.15 +
+             has_synced * 0.10 + content_score * 0.18)
+    if item.get("instrumental"):
+      score -= 0.25
+    if score > best_score:
+      best_score = score
+      best = item
+  return best
+
+def _lrclib_search_detailed(title, artist, duration=None):
+  """Ищет в LRCLIB (search API), возвращает (plain, synced, real_duration).
+
+  Синхронизированный текст принимается, даже если версия трека чуть другой
+  длительности: точную поправку делают по реальной длительности аудио
+  (сдвиг/подгонка на фронте и через /api/lyrics?audio=...).
+  """
+  artist = (artist or "").strip()
+  name = (title or "").strip()
   if not name:
-    return None
+    return None, None, None
   try:
     target_duration = float(duration) if duration is not None else 0
   except (TypeError, ValueError):
     target_duration = 0
 
   candidates = []
+  direct = None
   if artist:
     params = {"artist_name": artist, "track_name": name}
     if target_duration > 0:
       params["duration"] = round(target_duration)
     direct = _http_json("https://lrclib.net/api/get?" + urlencode(params))
+    if not isinstance(direct, dict):
+      direct = None
+      direct_params = {"artist_name": artist, "track_name": name}
+      fallback = _http_json("https://lrclib.net/api/get?" + urlencode(direct_params))
+      if isinstance(fallback, dict):
+        direct = fallback
     if isinstance(direct, dict):
       candidates.append(direct)
 
-  # Try both normalized title/artist and the original video title. Uploaders
-  # often include channel names or extra tags, so also search title alone.
   queries = []
   for query in (f"{artist} {name}".strip(), name, title):
     query = re.sub(r"\s+", " ", str(query or "")).strip()
-    if query and query.casefold() not in {item.casefold() for item in queries}:
+    if query and query.casefold() not in {q.casefold() for q in queries}:
       queries.append(query)
   for query in queries:
     data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": query}))
     if isinstance(data, list):
       candidates.extend(item for item in data if isinstance(item, dict))
 
-  best = None
-  best_score = -1
   seen = set()
+  unique = []
   for item in candidates:
     key = item.get("id") or (item.get("artistName"), item.get("trackName"), item.get("duration"))
     if key in seen:
       continue
     seen.add(key)
-    title_score = _text_match_ratio(name, str(item.get("trackName") or ""))
-    artist_score = _text_match_ratio(artist, str(item.get("artistName") or "")) if artist else 1.0
-    if title_score < 0.62 or (artist and artist_score < 0.48):
-      continue
-    item_duration = item.get("duration")
-    duration_score = 0.5
-    duration_mismatch = False
-    if target_duration > 0 and isinstance(item_duration, (int, float)):
-      difference = abs(float(item_duration) - target_duration)
-      duration_tolerance = max(8, target_duration * 0.10)
-      duration_mismatch = difference > duration_tolerance
-      duration_score = 0 if duration_mismatch else max(0, 1 - difference / duration_tolerance)
-    score = title_score * 0.55 + artist_score * 0.25 + duration_score * 0.20
-    if score > best_score:
-      best = dict(item)
-      best["_duration_mismatch"] = duration_mismatch
-      best_score = score
-  return best
+    unique.append(item)
+
+  best = _matching_lrclib_item(unique, name, artist, target_duration)
+  # Если ничего не подошло по названию/артисту — при точном совпадении длительности
+  # доверяем прямому ответу /api/get (LRCLIB сам сопоставил трек).
+  chosen = best
+  if chosen is None and isinstance(direct, dict):
+    direct_quality = _lrclib_content_score(direct)
+    if direct_quality >= 0.3 and (not target_duration or _duration_close(direct.get("duration"), target_duration)):
+      chosen = direct
+  if chosen is None and unique:
+    synced_items = [item for item in unique if item.get("syncedLyrics")]
+    if target_duration:
+      close = [item for item in synced_items if _duration_close(item.get("duration"), target_duration)]
+      if close:
+        chosen = close[0]
+    if chosen is None and synced_items:
+      best_similarity = max(
+        synced_items,
+        key=lambda item: _text_match_ratio(name, str(item.get("trackName") or ""))
+      )
+      if _text_match_ratio(name, str(best_similarity.get("trackName") or "")) >= 0.55:
+        chosen = best_similarity
+  if not chosen:
+    return None, None, None
+  plain = str(chosen.get("plainLyrics") or "").strip()
+  synced = str(chosen.get("syncedLyrics") or "").strip()
+  if not plain and synced:
+    plain = _lrc_to_plain_text(synced)
+  try:
+    chosen_duration = float(chosen.get("duration")) if chosen.get("duration") else None
+  except (TypeError, ValueError):
+    chosen_duration = None
+  return (plain[:12000] or None), (synced[:12000] or None), chosen_duration
+
+def _lrclib_entry(title, uploader="", duration=None):
+  artist, name = split_artist_title(title, uploader)
+  plain, synced, real_duration = _lrclib_search_detailed(name, artist, duration)
+  if not plain and not synced:
+    return None
+  return {"plainLyrics": plain or "", "syncedLyrics": synced or "",
+          "duration": real_duration,
+          "_duration_mismatch": bool(synced and duration and real_duration and not _duration_close(real_duration, duration))}
+
+def fetch_lyrics_detailed(title, uploader="", duration=None):
+  """Возвращает (plain, synced, реальная длительность источника)."""
+  artist, name = split_artist_title(title, uploader)
+  plain, synced, real_duration = _lrclib_search_detailed(name, artist, duration)
+  if not plain and not synced and artist and name:
+    try:
+      data = _http_json("https://api.lyrics.ovh/v1/" + quote(artist, safe="") + "/" + quote(name, safe=""), timeout=6)
+      if isinstance(data, dict) and data.get("lyrics"):
+        plain = str(data["lyrics"]).strip()[:12000]
+    except Exception as e:
+      print(f"lyrics.ovh недоступен: {e!r}")
+  if not plain and not synced:
+    plain = fetch_lyrics_lyricscom(title, uploader) or None
+  return plain, synced, real_duration
 
 def fetch_lyrics_bundle(title, uploader="", duration=None):
-  entry = _lrclib_entry(title, uploader, duration)
-  plain = str(entry.get("plainLyrics") or "").strip() if entry else ""
-  synced = str(entry.get("syncedLyrics") or "").strip() if entry and not entry.get("_duration_mismatch") else ""
-  if not plain and synced:
-    plain = re.sub(r"\[\d{1,2}:\d{2}(?:[.,]\d{1,3})?\]", "", synced).strip()
-
-  artist, name = split_artist_title(title, uploader)
-  if not plain and artist and name:
-    data = _http_json("https://api.lyrics.ovh/v1/" + quote(artist, safe="") + "/" + quote(name, safe=""), timeout=6)
-    if isinstance(data, dict) and data.get("lyrics"):
-      plain = str(data["lyrics"]).strip()[:12000]
-  if not plain:
-    plain = fetch_lyrics_lyricscom(title, uploader) or ""
-  return plain[:12000], synced[:12000] if synced else None
+  plain, synced, _real_duration = fetch_lyrics_detailed(title, uploader, duration)
+  return (plain or "")[:12000], synced[:12000] if synced else None
 
 def fetch_lyrics(title, uploader=""):
   return fetch_lyrics_bundle(title, uploader)[0] or None
@@ -4285,6 +4424,13 @@ def extract_soundcloud_description_lyrics(track_url):
       return text[:12000]
   return None
 
+def _is_soundcloud_url(track_url):
+  try:
+    host = (urlparse(str(track_url or "")).hostname or "").lower()
+  except Exception:
+    return False
+  return host == "soundcloud.com" or host.endswith(".soundcloud.com")
+
 def handle_miniapp_lyrics(handler, query_params):
   user = validate_miniapp_request(handler)
   if not user:
@@ -4293,18 +4439,47 @@ def handle_miniapp_lyrics(handler, query_params):
     return api_json(handler, 403, {"error": "👑 Тексты песен доступны только с VIP подпиской."})
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
-  duration = str((query_params.get("duration") or [""])[0])[:16]
+  duration = str((query_params.get("duration") or [""])[0])[:20]
+  # audio — реальная длительность воспроизводимого аудиофайла (из плеера).
+  # По ней точнее сопоставляем версию трека и считаем поправку для синхронного текста.
+  audio_duration = (query_params.get("audio") or [""])[0].strip()
+  ref_duration = duration
+  if audio_duration:
+    try:
+      if float(audio_duration) > 0:
+        ref_duration = audio_duration
+    except (TypeError, ValueError):
+      pass
   track_url = str((query_params.get("url") or [""])[0])[:1000]
-  soundcloud_lyrics = extract_soundcloud_description_lyrics(track_url) if track_url else None
+  soundcloud_lyrics = None
+  if _is_soundcloud_url(track_url):
+    try:
+      soundcloud_lyrics = extract_soundcloud_description_lyrics(track_url)
+    except Exception as e:
+      print(f"Не удалось получить текст из описания SoundCloud: {e!r}")
   if soundcloud_lyrics:
-    return api_json(handler, 200, {"lyrics": soundcloud_lyrics, "synced_lyrics": None, "source": "soundcloud"})
-  lyrics, synced_lyrics = fetch_lyrics_bundle(title, artist, duration)
+    return api_json(handler, 200, {
+      "lyrics": soundcloud_lyrics[:12000],
+      "synced_lyrics": None,
+      "synced_duration": None,
+      "format": "plain",
+      "source": "soundcloud",
+    })
+  lyrics, synced_lyrics, synced_duration = fetch_lyrics_detailed(title, artist, ref_duration)
   if lyrics or synced_lyrics:
     return api_json(handler, 200, {
-      "lyrics": (lyrics or synced_lyrics)[:12000],
-      "synced_lyrics": synced_lyrics[:12000] if synced_lyrics else None
+      "lyrics": (lyrics or _lrc_to_plain_text(synced_lyrics))[:12000],
+      "synced_lyrics": synced_lyrics[:12000] if synced_lyrics else None,
+      "synced_duration": round(synced_duration, 2) if synced_duration else None,
+      "format": "lrc" if synced_lyrics else "plain",
+      "source": "lrclib" if synced_lyrics or lyrics else "external",
     })
-  api_json(handler, 200, {"lyrics": f"Текст песни «{title}» не найден в базе.", "synced_lyrics": None})
+  api_json(handler, 200, {
+    "lyrics": f"Текст песни «{title}» не найден в базе.",
+    "synced_lyrics": None,
+    "synced_duration": None,
+    "format": "none",
+  })
 def download_track_for_miniapp(user_id, track, effect="none"):
   send_track(user_id, track, effect, status_msg_id=None, user_id=user_id)
 def handle_miniapp_post(handler, path, payload):
