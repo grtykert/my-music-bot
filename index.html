@@ -264,10 +264,16 @@
     .lyrics-sheet-body .full-lyric-line { display:block; width:100%; margin:0; padding:7px 10px; border-radius:10px; color:var(--muted); opacity:.55; font-size:14px; line-height:1.45; font-weight:600; text-align:center; cursor:pointer; user-select:none; transition:color .2s ease,opacity .2s ease,transform .2s ease,font-size .2s ease; }
     .lyrics-sheet-body .full-lyric-line:active { background:color-mix(in srgb,var(--text) 7%,transparent); }
     .lyrics-sheet-body .full-lyric-line:focus { outline:none; }
+    .lyrics-sheet-body .full-lyric-line.past { opacity:.30; }
+    .lyrics-sheet-body .full-lyric-line.future { opacity:.78; }
     .lyrics-sheet-body .full-lyric-line.active { color:var(--text); opacity:1; font-size:17px; font-weight:900; transform:scale(1.03); text-shadow:0 0 22px var(--glow); }
     .lyrics-sheet-body .full-lyric-line.active .active-word { color:#ffc8ff; text-shadow:0 0 12px rgba(232,121,249,.65); }
     .lyrics-sheet-body .full-lyric-spacer { display:block; height:34vh; }
     .lyrics-sheet-status { color:var(--muted); font-size:13px; text-align:center; padding:22px 0; line-height:1.5; }
+    .lyrics-alt-list { flex:1 0 100%; max-height:30vh; overflow:auto; padding:7px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+    .lyrics-alt-item { display:block; width:100%; padding:9px 10px; border:0; border-radius:8px; background:transparent; color:var(--text); text-align:left; cursor:pointer; }
+    .lyrics-alt-item:active { background:color-mix(in srgb,var(--accent) 20%,transparent); }
+    .lyrics-alt-item small { display:block; margin-top:3px; color:var(--muted); }
     .lyrics-sheet-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; padding-top:10px; border-top:1px solid var(--line); }
     .sync-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; border:1px solid var(--line); font-size:10.5px; font-weight:800; color:var(--muted); }
     .sync-chip.exact { color:#7ee2a8; border-color:#7ee2a855; }
@@ -275,9 +281,10 @@
     .sync-chip.voice { color:#8ecbff; border-color:#8ecbff66; }
     .sync-chip.busy { opacity:.65; pointer-events:none; }
     .sync-shift { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:999px; }
-    .sync-shift button { width:38px; height:26px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:12px; font-weight:800; cursor:pointer; }
+    .sync-shift button { width:auto; min-width:46px; height:26px; padding:0 7px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:11px; font-weight:800; cursor:pointer; }
     .sync-shift button:active { background:var(--accent-grad); color:white; }
     .sync-shift .shift-value { min-width:52px; padding:0 2px; border:0; background:transparent; text-align:center; font-size:10.5px; font-weight:800; color:var(--muted); cursor:pointer; }
+    .sync-shift #lyricShiftReset { min-width:70px; }
     .player-lyrics .lyrics-placeholder { white-space:normal; opacity:.85; font-weight:600; }
     .player-lyrics .lyrics-loading::after { content:''; display:inline-block; width:10px; height:10px; margin-left:6px; border:2px solid var(--muted); border-top-color:transparent; border-radius:50%; vertical-align:-1px; animation:lyricSpin .8s linear infinite; }
     @keyframes lyricSpin { to { transform:rotate(360deg); } }
@@ -588,10 +595,13 @@
     <div class="lyrics-sheet-foot">
       <button type="button" class="sync-chip" id="lyricSyncChip" title="Авто-выравнивание по голосу">—</button>
       <span class="sync-shift" role="group" aria-label="Коррекция синхронизации">
-        <button type="button" id="lyricShiftMinus" aria-label="Текст раньше на 1 секунду">−1</button>
-        <button type="button" class="shift-value" id="lyricShiftValue" title="Сбросить коррекцию">0.0 с</button>
-        <button type="button" id="lyricShiftPlus" aria-label="Текст позже на 1 секунду">+1</button>
+        <button type="button" id="lyricShiftMinus" aria-label="Текст раньше на 0.5 секунды">−0.5 с</button>
+        <span class="shift-value" id="lyricShiftValue">0.0 с</span>
+        <button type="button" id="lyricShiftPlus" aria-label="Текст позже на 0.5 секунды">+0.5 с</button>
+        <button type="button" class="shift-value" id="lyricShiftReset" title="Сбросить коррекцию">Сбросить</button>
       </span>
+      <button type="button" class="sync-chip" id="lyricAlternativesButton" hidden>Другая версия текста</button>
+      <div class="lyrics-alt-list" id="lyricAlternativesList" hidden></div>
     </div>
   </div>
 
@@ -771,10 +781,12 @@
       let lyricUserScrolledAt = 0;
       let lyricAutoScroll = true;
       let lyricsSheetOpen = false;
+      let lyricAlternatives = [];
+      let lyricMappedDuration = 0;
 
       function lyricShiftStorageKey() {
         const track = state.nowPlaying || {};
-        return `lyricShift:${String(track.title || '').slice(0, 80)}:${String(track.uploader || '').slice(0, 60)}`;
+        return `lyricShift:${String(track.url || `${track.title || ''}:${track.uploader || ''}`).slice(0, 220)}`;
       }
 
       function loadLyricShift() {
@@ -837,7 +849,7 @@
 
       // Время старта строки с поправкой пользователя (для проверки попадания).
       function adjustedLineTime(index) {
-        return (lyricBaseTimes[index] ?? 0) + lyricShift;
+        return ((lyricBaseTimes[index] ?? 0) + lyricShift) * (Number(audioPlayer.playbackRate) || 1);
       }
 
       function estimateIntro(duration) {
@@ -883,7 +895,10 @@
 
       function currentAudioTime() {
         const position = Number(audioPlayer.currentTime);
-        return Number.isFinite(position) && position > 0 ? position : 0;
+        const rate = Number(audioPlayer.playbackRate) || 1;
+        // Таймкоды и курсор переводим в одну шкалу playback-rate; при скорости 0.8/1.2
+        // строки масштабируются синхронно, а seeking ниже возвращает время в media-секунды.
+        return Number.isFinite(position) && position > 0 ? position * rate : 0;
       }
 
       // Реальная длительность текущего трека. После смены src audioPlayer.duration
@@ -911,14 +926,15 @@
 
       function findLyricIndex(position) {
         if (!lyricBaseTimes.length) return -1;
-        const firstAt = adjustedLineTime(0);
-        if (position < firstAt - 0.05) return -1;
-        let active = 0;
-        for (let i = 1; i < lyricBaseTimes.length; i += 1) {
-          if (position >= adjustedLineTime(i)) active = i;
-          else break;
+        if (position < adjustedLineTime(0) - 0.05) return -1;
+        // upper_bound: найти последнюю строку с t <= position за O(log n).
+        let low = 0, high = lyricBaseTimes.length;
+        while (low < high) {
+          const mid = (low + high) >>> 1;
+          if (adjustedLineTime(mid) <= position) low = mid + 1;
+          else high = mid;
         }
-        return active;
+        return Math.max(0, low - 1);
       }
 
       function parseLrcTimestamps(lrcText) {
@@ -1060,7 +1076,7 @@
         const timedLines = data.timedLines || [];
         state.lastLyricsServedDuration = Number(sourceDuration) || 0;
         let applied = false;
-        if (timedLines.length >= 4) {
+        if (timedLines.length) {
           renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
           applied = true;
         } else if (data.plainText) {
@@ -1088,6 +1104,8 @@
         lyricBaseTimes = [];
         lyricSyncQuality = 'none';
         lyricActiveIndex = -1;
+        lyricAlternatives = [];
+        renderLyricAlternatives();
         const inlineBox = $('inlineLyrics');
         inlineBox.replaceChildren();
         inlineBox.dataset.approx = 'false';
@@ -1131,9 +1149,10 @@
           });
           return;
         }
-        if (now < inlineLyricTimes[0] - 0.05) {
+        const lyricRate = Number(audioPlayer.playbackRate) || 1;
+        if (now < inlineLyricTimes[0] * lyricRate - 0.05) {
           box.replaceChildren();
-          const waitLeft = Math.max(0, inlineLyricTimes[0] - now);
+          const waitLeft = Math.max(0, inlineLyricTimes[0] * lyricRate - now);
           const waiting = document.createElement('span');
           waiting.className = 'lyrics-placeholder';
           waiting.textContent = waitLeft >= 1.5
@@ -1143,8 +1162,8 @@
           return;
         }
         const active = findLyricIndex(now);
-        const startAt = inlineLyricTimes[active];
-        const endAt = inlineLyricTimes[active + 1] ?? (duration || startAt + 4);
+        const startAt = inlineLyricTimes[active] * lyricRate;
+        const endAt = (inlineLyricTimes[active + 1] ?? (duration || inlineLyricTimes[active] + 4)) * lyricRate;
         const lineProgress = endAt > startAt
           ? Math.min(1, Math.max(0, (now - startAt) / (endAt - startAt)))
           : 0;
@@ -1172,23 +1191,33 @@
           body.append(status);
           return;
         }
+        if (lyricSyncQuality === 'none') {
+          const unsynced = document.createElement('div');
+          unsynced.className = 'lyrics-sheet-status';
+          unsynced.textContent = 'Без синхронизации';
+          body.append(unsynced);
+        }
         const topSpacer = document.createElement('div');
         topSpacer.className = 'full-lyric-spacer';
         body.append(topSpacer);
         inlineLyricLines.forEach((text, index) => {
           const line = document.createElement('div');
           line.className = 'full-lyric-line';
-          line.setAttribute('role', 'button');
-          line.setAttribute('tabindex', '0');
           line.dataset.index = String(index);
           line.textContent = text;
-          line.addEventListener('click', () => seekToLyricLine(index));
-          line.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              seekToLyricLine(index);
-            }
-          });
+          if (inlineLyricTimes.length) {
+            line.setAttribute('role', 'button');
+            line.setAttribute('tabindex', '0');
+            line.addEventListener('click', () => seekToLyricLine(index));
+            line.addEventListener('keydown', event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                seekToLyricLine(index);
+              }
+            });
+          } else {
+            line.style.cursor = 'text';
+          }
           body.append(line);
         });
         const bottomSpacer = document.createElement('div');
@@ -1219,45 +1248,30 @@
         const active = findLyricIndex(now);
         if (!force && active === lyricActiveIndex) return;
         lyricActiveIndex = active;
-        body.querySelectorAll('.full-lyric-line').forEach(line => line.classList.remove('active'));
+        body.querySelectorAll('.full-lyric-line').forEach(line => {
+          const index = Number(line.dataset.index);
+          line.classList.toggle('active', index === active);
+          line.classList.toggle('past', active >= 0 && index < active);
+          line.classList.toggle('future', active < 0 || index > active);
+        });
         if (active < 0) return;
         const activeLine = body.querySelector(`.full-lyric-line[data-index="${active}"]`);
         if (!activeLine) return;
-        activeLine.classList.add('active');
         if (lyricAutoScroll && (force || performance.now() - lyricUserScrolledAt > 3500)) {
           activeLine.scrollIntoView({ block: 'center', behavior: force ? 'auto' : 'smooth' });
         }
       }
 
-      // Подстройка: клик = 1 с, удержание = шаг 0.1 с (точно выставить сдвиг).
+      // Подстройка точным шагом 0.5 секунды.
       function bindLyricShiftButton(buttonId, direction) {
         const button = $(buttonId);
         if (!button) return;
-        let holdTimer = null;
-        let fineTimer = null;
-        const canShift = () => Boolean(inlineLyricTimes.length && lyricSyncQuality !== 'none');
-        const step = () => {
-          if (!canShift()) {
-            notify('Текст без меток времени — коррекция недоступна.');
+        button.addEventListener('click', () => {
+          if (!inlineLyricTimes.length || lyricSyncQuality === 'none') {
+            notify('Текст без синхронизации — сдвиг недоступен.');
             return;
           }
-          adjustLyricShift(direction * (fineTimer ? 0.1 : 1));
-        };
-        button.addEventListener('pointerdown', event => {
-          event.preventDefault();
-          step();
-          holdTimer = setTimeout(() => {
-            fineTimer = setInterval(step, 90);
-            if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
-          }, 450);
-        });
-        ['pointerup', 'pointerleave', 'pointercancel'].forEach(name => {
-          button.addEventListener(name, () => {
-            clearTimeout(holdTimer);
-            clearInterval(fineTimer);
-            holdTimer = null;
-            fineTimer = null;
-          });
+          adjustLyricShift(direction * 0.5);
         });
       }
 
@@ -1265,13 +1279,19 @@
         $('lyricsSheetClose').addEventListener('click', closeLyricsSheet);
         bindLyricShiftButton('lyricShiftMinus', -1);
         bindLyricShiftButton('lyricShiftPlus', 1);
-        $('lyricShiftValue').addEventListener('click', () => {
+        const resetShift = () => {
           lyricShift = 0;
           saveLyricShift();
           updateLyricShiftUI();
           applyLyricShift();
           renderInlineLyrics();
           renderLyricsSheet(true);
+        };
+        $('lyricShiftReset').addEventListener('click', resetShift);
+        $('lyricShiftValue').addEventListener('click', resetShift);
+        $('lyricAlternativesButton').addEventListener('click', () => {
+          const list = $('lyricAlternativesList');
+          list.hidden = !list.hidden;
         });
         $('lyricSyncChip').addEventListener('click', () => {
           if (!state.nowPlaying) return;
@@ -1326,7 +1346,7 @@
         lyricUserScrolledAt = performance.now();
       }
 
-      function makeLyricsRequest(track, confirmWithDuration = false, knownAudioDuration = 0) {
+      function makeLyricsRequest(track, confirmWithDuration = false, knownAudioDuration = 0, alternativeId = null) {
         const realAudio = knownAudioDuration > 0
           ? knownAudioDuration
           : (audioMetaForUrl === (track.url || '') ? Number(audioPlayer.duration) || 0 : 0);
@@ -1338,6 +1358,7 @@
           audio: confirmWithDuration && realAudio > 0 ? String(realAudio) : '',
           t: String(Date.now()),
         });
+        if (alternativeId != null) query.set('id', String(alternativeId));
         return api(`/api/lyrics?${query.toString()}`);
       }
 
@@ -1446,35 +1467,87 @@
       }
 
       function parseLyricsResponse(result) {
-        const syncedText = String(result.synced_lyrics || '').trim();
-        const timedLines = parseLrcTimestamps(syncedText);
-        // «Сырой» текст: убираем служебные строки вида [Verse], [Chorus] и метки.
-        const plainText = String(result.lyrics || '').replace(/\r/g, '')
+        if (!result || typeof result !== 'object') return null;
+        let timedLines = [];
+        if (Array.isArray(result.lines)) {
+          timedLines = result.lines.map(line => ({ time: Number(line && (line.t ?? line.time)), text: String(line && line.text || '').trim() }))
+            .filter(line => Number.isFinite(line.time) && line.time >= 0 && line.text)
+            .sort((a, b) => a.time - b.time);
+        }
+        if (!timedLines.length) timedLines = parseLrcTimestamps(String(result.synced_lyrics || '').trim());
+        const plainText = String(result.plain ?? result.lyrics ?? '').replace(/\r/g, '')
           .split('\n')
           .map(line => line.replace(/\[\d{1,3}:\d{1,2}(?:[.,]\d{1,3})?\]/g, '').trim())
           .filter(line => line && !/^\[[^\]]{1,40}\]$/.test(line))
-          .join('\n')
-          .trim();
+          .join('\n').trim();
         const hasPlain = Boolean(plainText) && !/не найден/i.test(plainText);
         if (!hasPlain && !timedLines.length) return null;
-        return { timedLines, plainText: hasPlain ? plainText : '', sourceDuration: Number(result.synced_duration) || 0, synced_duration: Number(result.synced_duration) || 0 };
+        return {
+          timedLines, plainText: hasPlain ? plainText : '',
+          sourceDuration: Number(result.synced_duration) || 0,
+          alternatives: Array.isArray(result.alternatives) ? result.alternatives : [],
+          recordId: result.id ?? null,
+          source: result.source || ''
+        };
+      }
+
+      function renderLyricAlternatives() {
+        const button = $('lyricAlternativesButton');
+        const list = $('lyricAlternativesList');
+        if (!button || !list) return;
+        button.hidden = !lyricAlternatives.length;
+        list.replaceChildren();
+        lyricAlternatives.forEach(item => {
+          if (item.id == null) return;
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'lyrics-alt-item';
+          row.textContent = `${item.artist || 'Исполнитель неизвестен'} — ${item.title || 'Версия без названия'}`;
+          const detail = document.createElement('small');
+          const seconds = Number(item.duration);
+          detail.textContent = Number.isFinite(seconds) && seconds > 0 ? `Длительность: ${formatClock(seconds)}` : 'Длительность неизвестна';
+          row.append(detail);
+          row.addEventListener('click', () => chooseLyricsAlternative(item));
+          list.append(row);
+        });
+      }
+
+      async function chooseLyricsAlternative(item) {
+        const track = state.nowPlaying;
+        if (!track || !item || item.id == null) return;
+        $('lyricAlternativesList').hidden = true;
+        notify('Загружаю выбранную версию текста…');
+        try {
+          const result = await makeLyricsRequest(track, true, Number(audioPlayer.duration) || 0, item.id);
+          if (state.nowPlaying?.url !== track.url) return;
+          const parsed = parseLyricsResponse(result);
+          if (!parsed) { notify('У выбранной версии нет текста.'); return; }
+          lyricsConfirmed[track.url] = { data: parsed, sourceDuration: parsed.sourceDuration };
+          applyLyricsData(track, parsed, parsed.sourceDuration);
+          $('lyricsSheetTitle').textContent = item.title || track.title || 'Текст песни';
+          $('lyricsSheetArtist').textContent = item.artist || track.uploader || '';
+          notify('Версия текста обновлена.');
+        } catch (error) {
+          notify(error.message || 'Не удалось загрузить выбранную версию.');
+        }
       }
 
       function renderSyncedLyrics(track, timedLines, sourceDuration) {
-        const realDuration = Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0
-          ? audioPlayer.duration
-          : Number(track.duration) || 0;
+        const currentAudioDuration = audioMetaForUrl === (track.url || '') && Number.isFinite(audioPlayer.duration)
+          ? audioPlayer.duration : 0;
+        const realDuration = currentAudioDuration > 0 ? currentAudioDuration : Number(track.duration) || 0;
         let lines = timedLines.slice().sort((a, b) => a.time - b.time);
         // Версия LRC могла быть снята с другой (radio edit / extended) версии:
         // мягко растягиваем/сжимаем тайминги под длительность играющего файла.
         if (sourceDuration > 0 && realDuration > 0) {
           const ratio = realDuration / sourceDuration;
-          if (Number.isFinite(ratio) && ratio > 0.9 && ratio < 1.1 && Math.abs(ratio - 1) > 0.004) {
+          if (Number.isFinite(ratio) && ratio > 0.70 && ratio < 1.50 && Math.abs(ratio - 1) > 0.004) {
             lines = lines.map(item => ({ time: item.time * ratio, text: item.text }));
           }
         }
         lyricBaseLines = lines.map(item => item.text);
         lyricBaseTimes = lines.map(item => item.time);
+        lyricMappedDuration = realDuration || Number(sourceDuration) || 0;
         lyricSyncQuality = 'exact';
         applyLyricShift();
         lyricActiveIndex = -1;
@@ -1489,13 +1562,13 @@
           setInlineLyricsMessage('Текст песни не найден в базе');
           return;
         }
-        const duration = Number(track.duration) || Number(audioPlayer.duration) || 180;
         lyricBaseLines = lines;
-        lyricBaseTimes = distributePlainLines(lines, null, duration);
-        lyricSyncQuality = 'approx';
-        applyLyricShift();
+        lyricBaseTimes = [];
+        inlineLyricLines = lines.slice();
+        inlineLyricTimes = [];
+        lyricSyncQuality = 'none';
         lyricActiveIndex = -1;
-        $('inlineLyrics').dataset.approx = 'true';
+        $('inlineLyrics').dataset.approx = 'false';
         renderInlineLyrics();
         if (lyricsSheetOpen) { buildLyricsSheet(); updateLyricSyncChip(); renderLyricsSheet(true); }
       }
@@ -1635,6 +1708,12 @@
         if (duration) audioPlayer.currentTime = (Number(playerSeek.value) / 1000) * duration;
       });
       audioPlayer.addEventListener('timeupdate', updatePlayerControls);
+      audioPlayer.addEventListener('ratechange', () => {
+        // currentTime is already expressed in media seconds; refresh highlight immediately
+        // when speed changes. Duration-based mapping below handles tempo-rendered variants.
+        renderInlineLyrics();
+        renderLyricsSheet(true);
+      });
       function noteAudioMetadata() {
         const track = state.nowPlaying;
         const real = Number(audioPlayer.duration);
@@ -1646,17 +1725,15 @@
           try { callback(real); } catch (_) {}
         });
         // Если текст уже на экране, но от версии другой длительности — подстраиваем метки.
-        if (inlineLyricLines.length && lyricSyncQuality === 'exact' && Number(state.lastLyricsServedDuration) > 0) {
-          const served = Number(state.lastLyricsServedDuration);
-          if (Math.abs(served - real) > Math.max(2, real * 0.01)) {
-            const ratio = real / served;
-            if (ratio > 0.9 && ratio < 1.1 && Math.abs(ratio - 1) > 0.004) {
-              lyricBaseTimes = lyricBaseTimes.map(time => time * ratio);
-              applyLyricShift();
-              lyricActiveIndex = -1;
-              renderInlineLyrics();
-              if (lyricsSheetOpen) renderLyricsSheet(true);
-            }
+        if (inlineLyricLines.length && lyricSyncQuality === 'exact' && lyricMappedDuration > 0) {
+          const ratio = real / lyricMappedDuration;
+          if (ratio > 0.70 && ratio < 1.50 && Math.abs(ratio - 1) > 0.004) {
+            lyricBaseTimes = lyricBaseTimes.map(time => time * ratio);
+            applyLyricShift();
+            lyricMappedDuration = real;
+            lyricActiveIndex = -1;
+            renderInlineLyrics();
+            if (lyricsSheetOpen) renderLyricsSheet(true);
           }
         }
       }
@@ -2278,7 +2355,7 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
 
 
