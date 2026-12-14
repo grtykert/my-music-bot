@@ -19,6 +19,7 @@ import hmac
 import hashlib
 import time
 import json
+import unicodedata
 import random
 import subprocess
 import mimetypes
@@ -534,20 +535,44 @@ def _http_json(url, timeout=8):
   except Exception as e:
     print(f"Ошибка запроса текста песни: {e}")
     return None
+def _clean_lyrics_text(value):
+  """Убирает типичный промо-шум из заголовков YouTube/SoundCloud."""
+  value = unescape(str(value or ""))
+  value = re.sub(r"(?i)\s*[-–—|·]?\s*(?:official\s+(?:music\s+)?video|official\s+audio|lyric(?:s)?\s+video|lyrics?|audio|video)\s*$", "", value)
+  value = re.sub(r"(?i)\s*\[(?:official|lyrics?|audio|video|hd|4k)[^\]]*\]", " ", value)
+  value = re.sub(r"(?i)\s*\((?:official|lyrics?|audio|video|hd|4k)[^)]*\)", " ", value)
+  value = re.sub(r"(?i)\b(?:prod\.?|produced\s+by)\s+.*$", "", value)
+  value = re.sub(r"(?i)\s+(?:ft\.?|feat\.?|featuring)\s+.+$", "", value)
+  value = "".join(ch for ch in value if unicodedata.category(ch) not in ("So", "Sk") and ord(ch) not in (0xFE0E, 0xFE0F))
+  return re.sub(r"\s+", " ", value).strip(" -–—|·,;:#")
+
 def split_artist_title(title, uploader=""):
-  clean = re.sub(r"[\(\[][^\)\]]*[\)\]]", "", title or "")
-  clean = re.sub(r"(?i)\b(official|audio|video|lyrics|lyric video|prod\.?\s.*)$", "", clean).strip(" -–—|·")
-  artist = (uploader or "").strip()
-  name = clean.strip()
-  # Support common title formats from video platforms: Artist - Title,
-  # Artist – Title, Artist | Title, and Title by Artist.
+  clean = _clean_lyrics_text(title)
+  artist = _clean_lyrics_text(uploader)
+  artist = re.sub(r"(?i)\s*[-–—|]?\s*topic$", "", artist).strip()
+  if artist.casefold() in {"unknown", "unknown artist", "неизвестен", "неизвестный автор", "various artists"}:
+    artist = ""
+  name = clean
+  # Common platform title layouts; uploader remains authoritative when available.
   parts = re.split(r"\s+[-–—|·]\s+", clean, maxsplit=1)
   if len(parts) == 2:
-    artist, name = parts[0].strip(), parts[1].strip()
+    left, right = (_clean_lyrics_text(part) for part in parts)
+    if artist:
+      # Prefer the side that does not repeat the uploader as the song title.
+      if _text_match_ratio(artist, left) >= 0.65:
+        name = right
+      elif _text_match_ratio(artist, right) >= 0.65:
+        name = left
+      else:
+        artist, name = left, right
+    else:
+      artist, name = left, right
   else:
     by_match = re.match(r"(?is)^(.+?)\s+by\s+(.+)$", clean)
     if by_match:
-      name, artist = by_match.group(1).strip(), by_match.group(2).strip()
+      name, parsed_artist = _clean_lyrics_text(by_match.group(1)), _clean_lyrics_text(by_match.group(2))
+      if not artist:
+        artist = parsed_artist
   return artist, name
 def fetch_lyrics_lyricscom(title, uploader=""):
   artist, name = split_artist_title(title, uploader)
@@ -671,131 +696,129 @@ def _duration_close(candidate_duration, target_duration, tolerance=None):
     return False
   if candidate <= 0 or target <= 0:
     return False
-  limit = tolerance if tolerance is not None else max(10.0, target * 0.15)
+  # LRCLIB versions are accepted only when duration agrees closely with source audio.
+  limit = 3.0 if tolerance is None else float(tolerance)
   return abs(candidate - target) <= limit
 
 def _lrclib_content_score(item):
-  """Оценивает «полноту» записи: одна строка текста на 4 минуты — явный мусор."""
   synced = str(item.get("syncedLyrics") or "").strip()
   if synced:
     line_count = len(parse_lrc_timestamps(synced))
-    if line_count >= 12:
-      return 1.0
-    return max(0.05, line_count / 12.0)
+    return min(1.0, line_count / 12.0) if line_count else 0.0
   plain = str(item.get("plainLyrics") or "").strip()
-  if plain:
-    return min(0.6, len(plain) / 400.0 * 0.6)
-  return 0.0
+  return min(0.6, len(plain) / 400.0 * 0.6) if plain else 0.0
 
-def _matching_lrclib_item(items, name, artist, target_duration):
-  """Выбирает из выдачи LRCLIB самый подходящий элемент.
-
-  Учитываем совпадение названия/исполнителя/длительности и полноту текста:
-  иначе точное совпадение длительности с «однострочной» записью-мусором
-  побеждает нормальную версию с полным синхронным текстом.
-  """
-  best = None
-  best_score = -1.0
-  for item in items or []:
-    if not isinstance(item, dict):
-      continue
-    title_score = _text_match_ratio(name, str(item.get("trackName") or ""))
-    artist_score = _text_match_ratio(artist, str(item.get("artistName") or "")) if artist else 0.75
-    if title_score < 0.55:
-      continue
-    if artist and artist_score < 0.45:
-      continue
+def _lrclib_candidate_score(item, name, artist, target_duration):
+  title_score = _text_match_ratio(name, str(item.get("trackName") or ""))
+  artist_score = _text_match_ratio(artist, str(item.get("artistName") or "")) if artist else 0.7
+  if title_score < 0.55 or (artist and artist_score < 0.40):
+    return None
+  item_duration = item.get("duration")
+  if target_duration > 0:
+    try:
+      difference = abs(float(item_duration) - target_duration)
+      duration_score = max(0.0, 1.0 - difference / max(3.0, target_duration * 0.15))
+    except (TypeError, ValueError):
+      duration_score = 0.0
+  else:
     duration_score = 0.5
-    item_duration = item.get("duration")
-    if target_duration and isinstance(item_duration, (int, float)):
-      diff = abs(float(item_duration) - float(target_duration))
-      tolerance = max(10.0, float(target_duration) * 0.15)
-      duration_score = max(0.0, 1.0 - diff / tolerance)
-    has_synced = 1.0 if item.get("syncedLyrics") else 0.0
-    content_score = _lrclib_content_score(item)
-    score = (title_score * 0.40 + artist_score * 0.17 + duration_score * 0.15 +
-             has_synced * 0.10 + content_score * 0.18)
-    if item.get("instrumental"):
-      score -= 0.25
-    if score > best_score:
-      best_score = score
-      best = item
-  return best
+  return (duration_score * 0.48 + title_score * 0.30 + artist_score * 0.12 +
+          (0.07 if item.get("syncedLyrics") else 0.0) + _lrclib_content_score(item) * 0.03)
 
-def _lrclib_search_detailed(title, artist, duration=None):
-  """Ищет в LRCLIB (search API), возвращает (plain, synced, real_duration).
-
-  Синхронизированный текст принимается, даже если версия трека чуть другой
-  длительности: точную поправку делают по реальной длительности аудио
-  (сдвиг/подгонка на фронте и через /api/lyrics?audio=...).
-  """
-  artist = (artist or "").strip()
-  name = (title or "").strip()
-  if not name:
-    return None, None, None
-  try:
-    target_duration = float(duration) if duration is not None else 0
-  except (TypeError, ValueError):
-    target_duration = 0
-
-  candidates = []
-  direct = None
+def _lrclib_query_variants(title, artist):
+  variants = []
+  def add(value):
+    value = re.sub(r"\s+", " ", _clean_lyrics_text(value)).strip()
+    if value and value.casefold() not in {v.casefold() for v in variants}:
+      variants.append(value)
   if artist:
+    add(f"{artist} {title}")
+    add(title)
+  else:
+    # With no reliable uploader, query both common title layouts.
+    parts = re.split(r"\s+[-–—|·]\s+", title, maxsplit=1)
+    if len(parts) == 2:
+      add(f"{parts[0]} {parts[1]}")
+      add(f"{parts[1]} {parts[0]}")
+    add(title)
+  return variants[:4]
+
+def _lrclib_find_candidates(title, artist="", duration=None):
+  raw_title = _clean_lyrics_text(title)
+  artist, name = _clean_lyrics_text(artist), raw_title
+  explicit_artist = bool(artist)
+  match_pairs = []
+  if not artist:
+    inferred_artist, inferred_title = split_artist_title(raw_title, "")
+    if inferred_artist and inferred_title:
+      artist, name = inferred_artist, inferred_title
+      # No trusted uploader: compare both plausible Artist - Title orientations.
+      match_pairs = [(name, artist), (artist, name)]
+  if not match_pairs:
+    match_pairs = [(name, artist)]
+  try:
+    target_duration = float(duration) if duration is not None else 0.0
+  except (TypeError, ValueError):
+    target_duration = 0.0
+  if not name:
+    return [], target_duration
+  items = []
+  if explicit_artist:
     params = {"artist_name": artist, "track_name": name}
     if target_duration > 0:
       params["duration"] = round(target_duration)
-    direct = _http_json("https://lrclib.net/api/get?" + urlencode(params))
-    if not isinstance(direct, dict):
-      direct = None
-      direct_params = {"artist_name": artist, "track_name": name}
-      fallback = _http_json("https://lrclib.net/api/get?" + urlencode(direct_params))
-      if isinstance(fallback, dict):
-        direct = fallback
+    direct = _http_json("https://lrclib.net/api/get?" + urlencode(params), timeout=8)
     if isinstance(direct, dict):
-      candidates.append(direct)
-
-  queries = []
-  for query in (f"{artist} {name}".strip(), name, title):
-    query = re.sub(r"\s+", " ", str(query or "")).strip()
-    if query and query.casefold() not in {q.casefold() for q in queries}:
-      queries.append(query)
-  for query in queries:
-    data = _http_json("https://lrclib.net/api/search?" + urlencode({"q": query}))
-    if isinstance(data, list):
-      candidates.extend(item for item in data if isinstance(item, dict))
-
-  seen = set()
+      items.append(direct)
+  query_variants = _lrclib_query_variants(name, artist)
+  if not _clean_lyrics_text((title or "")) == name:
+    query_variants.extend(_lrclib_query_variants(raw_title, ""))
+  if artist and raw_title != name:
+    query_variants.extend([f"{name} {artist}", f"{artist} {name}"])
+  query_variants = list(dict.fromkeys(q for q in query_variants if q))[:5]
+  for query in query_variants:
+    result = _http_json("https://lrclib.net/api/search?" + urlencode({"q": query}), timeout=8)
+    if isinstance(result, list):
+      items.extend(item for item in result if isinstance(item, dict))
   unique = []
-  for item in candidates:
+  seen = set()
+  for item in items:
     key = item.get("id") or (item.get("artistName"), item.get("trackName"), item.get("duration"))
-    if key in seen:
+    if key not in seen:
+      seen.add(key)
+      unique.append(item)
+  scored = []
+  for item in unique:
+    pair_scores = [_lrclib_candidate_score(item, pair_name, pair_artist, target_duration)
+                   for pair_name, pair_artist in match_pairs]
+    valid_scores = [score for score in pair_scores if score is not None]
+    score = max(valid_scores) if valid_scores else None
+    if score is None or not (item.get("plainLyrics") or item.get("syncedLyrics")):
       continue
-    seen.add(key)
-    unique.append(item)
+    try:
+      duration_delta = abs(float(item.get("duration")) - target_duration) if target_duration > 0 else 0.0
+    except (TypeError, ValueError):
+      duration_delta = float("inf")
+    # При известной длительности ближайшая версия всегда выше; качество текста
+    # и совпадение названия разрешают только ничьи/отсутствующую длительность.
+    scored.append((duration_delta, -score, item))
+  scored.sort(key=lambda entry: (entry[0], entry[1]))
+  return [item for _, _, item in scored], target_duration
 
-  best = _matching_lrclib_item(unique, name, artist, target_duration)
-  # Если ничего не подошло по названию/артисту — при точном совпадении длительности
-  # доверяем прямому ответу /api/get (LRCLIB сам сопоставил трек).
-  chosen = best
-  if chosen is None and isinstance(direct, dict):
-    direct_quality = _lrclib_content_score(direct)
-    if direct_quality >= 0.3 and (not target_duration or _duration_close(direct.get("duration"), target_duration)):
-      chosen = direct
-  if chosen is None and unique:
-    synced_items = [item for item in unique if item.get("syncedLyrics")]
-    if target_duration:
-      close = [item for item in synced_items if _duration_close(item.get("duration"), target_duration)]
-      if close:
-        chosen = close[0]
-    if chosen is None and synced_items:
-      best_similarity = max(
-        synced_items,
-        key=lambda item: _text_match_ratio(name, str(item.get("trackName") or ""))
-      )
-      if _text_match_ratio(name, str(best_similarity.get("trackName") or "")) >= 0.55:
-        chosen = best_similarity
-  if not chosen:
+def _lrclib_item_by_id(record_id):
+  value = str(record_id or "").strip()
+  if not re.fullmatch(r"\d{1,12}", value):
+    return None
+  item = _http_json("https://lrclib.net/api/get/" + quote(value, safe=""), timeout=8)
+  return item if isinstance(item, dict) else None
+
+def _lrclib_search_detailed(title, artist, duration=None):
+  candidates, target_duration = _lrclib_find_candidates(title, artist, duration)
+  if target_duration > 0:
+    candidates = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+  if not candidates:
     return None, None, None
+  chosen = candidates[0]
   plain = str(chosen.get("plainLyrics") or "").strip()
   synced = str(chosen.get("syncedLyrics") or "").strip()
   if not plain and synced:
@@ -4447,21 +4470,26 @@ _LYRICS_CACHE_LIMIT = 4000
 _LYRICS_PENDING = {}
 _LYRICS_PENDING_LOCK = threading.Lock()
 
+_LYRICS_CACHE_LOCK = threading.RLock()
+
 def _lyrics_cache_get(key):
-  entry = _LYRICS_CACHE.get(key)
-  if not entry:
-    return None
-  timestamp, value = entry
-  if time.time() - timestamp > _LYRICS_CACHE_TTL:
-    _LYRICS_CACHE.pop(key, None)
-    return None
-  return value
+  now = time.time()
+  with _LYRICS_CACHE_LOCK:
+    entry = _LYRICS_CACHE.get(key)
+    if not entry:
+      return None
+    timestamp, value = entry
+    if now - timestamp > _LYRICS_CACHE_TTL:
+      _LYRICS_CACHE.pop(key, None)
+      return None
+    return dict(value) if isinstance(value, dict) else value
 
 def _lyrics_cache_set(key, value):
-  _LYRICS_CACHE[key] = (time.time(), value)
-  if len(_LYRICS_CACHE) > _LYRICS_CACHE_LIMIT:
-    for stale_key in list(_LYRICS_CACHE)[:len(_LYRICS_CACHE) - _LYRICS_CACHE_LIMIT]:
-      _LYRICS_CACHE.pop(stale_key, None)
+  with _LYRICS_CACHE_LOCK:
+    _LYRICS_CACHE[key] = (time.time(), dict(value) if isinstance(value, dict) else value)
+    if len(_LYRICS_CACHE) > _LYRICS_CACHE_LIMIT:
+      for stale_key in list(_LYRICS_CACHE)[:len(_LYRICS_CACHE) - _LYRICS_CACHE_LIMIT]:
+        _LYRICS_CACHE.pop(stale_key, None)
   return value
 
 def _lyrics_cache_key(title, artist, duration, track_url):
@@ -4474,8 +4502,48 @@ def _lyrics_cache_key(title, artist, duration, track_url):
     bucket = ""
   return f"{norm_text(title)}|{norm_text(artist)}|{bucket}|{track_url or ''}"[:400]
 
+def _lyrics_api_payload(item=None, *, plain="", source="lrclib", alternatives=None, source_duration=None):
+  item = item if isinstance(item, dict) else {}
+  lrc = str(item.get("syncedLyrics") or "").strip()
+  plain = str(plain or item.get("plainLyrics") or "").strip()
+  if not plain and lrc:
+    plain = _lrc_to_plain_text(lrc)
+  parsed = parse_lrc_timestamps(lrc)
+  try:
+    record_id = int(item.get("id")) if item.get("id") is not None else None
+  except (TypeError, ValueError):
+    record_id = item.get("id")
+  try:
+    duration = float(item.get("duration")) if item.get("duration") else source_duration
+  except (TypeError, ValueError):
+    duration = source_duration
+  return {
+    "synced": bool(parsed),
+    "lines": [{"t": round(float(at), 3), "text": text} for at, text in parsed],
+    "plain": plain[:12000],
+    "source": source,
+    "id": record_id,
+    "alternatives": list(alternatives or [])[:8],
+    # Legacy keys retained while older clients/cached frontends roll forward.
+    "lyrics": plain[:12000],
+    "synced_lyrics": lrc[:12000] or None,
+    "synced_duration": round(duration, 2) if duration else None,
+    "format": "lrc" if parsed else "plain" if plain else "none",
+  }
+
+def _lrclib_alternative_summary(item):
+  try:
+    duration = round(float(item.get("duration")), 1) if item.get("duration") else None
+  except (TypeError, ValueError):
+    duration = None
+  return {
+    "id": item.get("id"),
+    "artist": str(item.get("artistName") or "")[:120],
+    "title": str(item.get("trackName") or "")[:180],
+    "duration": duration,
+  }
+
 def _soundcloud_lyrics_payload(track_url):
-  """Медленная часть: описание SoundCloud. Возвращается в том же формате, что и /api/lyrics."""
   lyrics = None
   try:
     lyrics = extract_soundcloud_description_lyrics(track_url)
@@ -4483,13 +4551,7 @@ def _soundcloud_lyrics_payload(track_url):
     print(f"Не удалось получить текст из описания SoundCloud: {e!r}")
   if not lyrics:
     return None
-  return {
-    "lyrics": lyrics[:12000],
-    "synced_lyrics": None,
-    "synced_duration": None,
-    "format": "plain",
-    "source": "soundcloud",
-  }
+  return _lyrics_api_payload(plain=lyrics[:12000], source="soundcloud")
 
 def _schedule_soundcloud_lyrics(track_url, cache_key):
   """Запускает фоновый догруз описания, чтобы не тормозить первый ответ."""
@@ -4570,8 +4632,6 @@ def handle_miniapp_lyrics(handler, query_params):
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
   duration = str((query_params.get("duration") or [""])[0])[:20]
-  # audio — реальная длительность воспроизводимого аудиофайла (из плеера).
-  # По ней точнее сопоставляем версию трека и считаем поправку для синхронного текста.
   audio_duration = (query_params.get("audio") or [""])[0].strip()
   ref_duration = duration
   if audio_duration:
@@ -4581,29 +4641,21 @@ def handle_miniapp_lyrics(handler, query_params):
     except (TypeError, ValueError):
       pass
   track_url = str((query_params.get("url") or [""])[0])[:1000]
-  cache_key = _lyrics_cache_key(title, artist, ref_duration, track_url)
-
-  # 1) Кэш: повторный запрос (в т.ч. фоновое уточнение из приложения) отвечает мгновенно.
+  selected_id = str((query_params.get("id") or [""])[0]).strip()
+  cache_key = _lyrics_cache_key(title, artist, ref_duration, track_url) + ("|id:" + selected_id if selected_id else "")
   cached = _lyrics_cache_get(cache_key)
   if cached:
     return api_json(handler, 200, cached)
 
-  soundcloud_payload = None
-
-  # 2) Тот же трек уже просили — ждём результат другого запроса, не дублируем сеть.
   with _LYRICS_PENDING_LOCK:
     waiter = _LYRICS_PENDING.get(cache_key)
   if waiter is not None:
-    try:
-      waiter.wait(timeout=8)
-    except Exception:
-      pass
+    waiter.wait(timeout=8)
     cached = _lyrics_cache_get(cache_key)
     if cached:
       return api_json(handler, 200, cached)
 
-  # 3) Описание SoundCloud: отдаём сразу, если уже успели догрузить в фоне.
-  if _is_soundcloud_url(track_url):
+  if not selected_id and _is_soundcloud_url(track_url):
     soundcloud_cached = _lyrics_cache_get(cache_key + "|sc")
     if soundcloud_cached:
       return api_json(handler, 200, soundcloud_cached)
@@ -4613,34 +4665,75 @@ def handle_miniapp_lyrics(handler, query_params):
       _lyrics_cache_set(cache_key, soundcloud_payload)
       return api_json(handler, 200, soundcloud_payload)
 
-  # 4) Быстрый LRCLIB (точные метки).
-  lyrics, synced_lyrics, synced_duration = fetch_lyrics_detailed(title, artist, ref_duration)
-  payload = None
-  if lyrics or synced_lyrics:
-    payload = {
-      "lyrics": (lyrics or _lrc_to_plain_text(synced_lyrics))[:12000],
-      "synced_lyrics": synced_lyrics[:12000] if synced_lyrics else None,
-      "synced_duration": round(synced_duration, 2) if synced_duration else None,
-      "format": "lrc" if synced_lyrics else "plain",
-      "source": "lrclib",
-    }
-  if payload:
-    _lyrics_cache_set(cache_key, payload)
-    # Описание SoundCloud догружаем в фоне и подхватим при следующем запросе.
-    if _is_soundcloud_url(track_url):
-      _schedule_soundcloud_lyrics(track_url, cache_key)
-    return api_json(handler, 200, payload)
+  try:
+    selected = None
+    candidates = []
+    base_payload = _lyrics_cache_get(_lyrics_cache_key(title, artist, ref_duration, track_url)) if selected_id else None
+    if selected_id:
+      # ID comes only from an LRCLIB alternative returned to this VIP client.
+      # Fetch just that record; reuse the cached result list instead of repeating /search.
+      selected = _lrclib_item_by_id(selected_id)
+      if selected and not (selected.get("plainLyrics") or selected.get("syncedLyrics")):
+        selected = None
+      if not base_payload:
+        candidates, _target_duration = _lrclib_find_candidates(title, artist, ref_duration)
+    else:
+      candidates, target_duration = _lrclib_find_candidates(title, artist, ref_duration)
+      accepted = candidates
+      if target_duration > 0:
+        accepted = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+      selected = accepted[0] if accepted else None
 
-  # 5) Ничего не нашли: пробуем описание SoundCloud синхронно как последний шанс.
-  if _is_soundcloud_url(track_url):
+    if selected_id and base_payload:
+      alternatives = [dict(item) for item in base_payload.get("alternatives", []) if isinstance(item, dict)]
+      previous_id = base_payload.get("id")
+      if previous_id is not None:
+        alternatives.append({
+          "id": previous_id, "artist": artist, "title": title,
+          "duration": base_payload.get("synced_duration"),
+        })
+      alternatives = [item for item in alternatives if str(item.get("id")) != str(selected_id)][:8]
+    else:
+      alternatives = [_lrclib_alternative_summary(item) for item in candidates
+                      if item.get("id") is not None and (not selected or str(item.get("id")) != str(selected.get("id")))][:8]
+
+    payload = None
+    if selected:
+      payload = _lyrics_api_payload(selected, source="lrclib", alternatives=alternatives)
+    else:
+      # Preserve the previous plain-text fallback providers without repeating LRCLIB search.
+      fallback_artist, fallback_title = split_artist_title(title, artist)
+      plain = None
+      if fallback_artist and fallback_title:
+        try:
+          fallback = _http_json(
+            "https://api.lyrics.ovh/v1/" + quote(fallback_artist, safe="") + "/" + quote(fallback_title, safe=""),
+            timeout=6,
+          )
+          if isinstance(fallback, dict) and fallback.get("lyrics"):
+            plain = str(fallback["lyrics"]).strip()[:12000]
+        except Exception as e:
+          print(f"lyrics.ovh недоступен: {e!r}")
+      if not plain:
+        plain = fetch_lyrics_lyricscom(title, artist)
+      if plain:
+        payload = _lyrics_api_payload(plain=plain, source="lyrics")
+    if payload:
+      _lyrics_cache_set(cache_key, payload)
+      if _is_soundcloud_url(track_url) and not selected_id:
+        _schedule_soundcloud_lyrics(track_url, cache_key)
+      return api_json(handler, 200, payload)
+  except Exception as e:
+    print(f"Ошибка поиска LRCLIB для Mini App: {e!r}")
+
+  if _is_soundcloud_url(track_url) and not selected_id:
     _schedule_soundcloud_lyrics(track_url, cache_key + "|sc")
-  api_json(handler, 200, {
-    "lyrics": f"Текст песни «{title}» не найден в базе.",
-    "synced_lyrics": None,
-    "synced_duration": None,
-    "format": "none",
-    "source": "none",
-  })
+  payload = _lyrics_api_payload(
+    plain=f"Текст песни «{_clean_lyrics_text(title)}» не найден в базе.", source="none"
+  )
+  _lyrics_cache_set(cache_key, payload)
+  api_json(handler, 200, payload)
+
 def download_track_for_miniapp(user_id, track, effect="none"):
   send_track(user_id, track, effect, status_msg_id=None, user_id=user_id)
 def handle_miniapp_post(handler, path, payload):
