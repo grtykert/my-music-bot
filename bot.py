@@ -529,22 +529,32 @@ def _http_json(url, timeout=8):
   request = urllib.request.Request(url, headers={"User-Agent": "TelegramMusicBot/1.0"})
   try:
     with urllib.request.urlopen(request, timeout=timeout) as response:
-      return json.loads(response.read().decode("utf-8"))
+      raw = response.read(4 * 1024 * 1024 + 1)
+    if len(raw) > 4 * 1024 * 1024:
+      raise ValueError("Ответ сервиса текстов превышает 4 МБ")
+    return json.loads(raw.decode("utf-8"))
   except urllib.error.HTTPError:
     return None
   except Exception as e:
     print(f"Ошибка запроса текста песни: {e}")
     return None
 def _clean_lyrics_text(value):
-  """Убирает типичный промо-шум из заголовков YouTube/SoundCloud."""
+  """Убирает шум видеозаголовков, фиты, продюсерские теги и эмодзи."""
   value = unescape(str(value or ""))
-  value = re.sub(r"(?i)\s*[-–—|·]?\s*(?:official\s+(?:music\s+)?video|official\s+audio|lyric(?:s)?\s+video|lyrics?|audio|video)\s*$", "", value)
-  value = re.sub(r"(?i)\s*\[(?:official|lyrics?|audio|video|hd|4k)[^\]]*\]", " ", value)
-  value = re.sub(r"(?i)\s*\((?:official|lyrics?|audio|video|hd|4k)[^)]*\)", " ", value)
+  # Сначала удаляем отдельные рекламные пометки, не трогая обычные скобки в названии.
+  promo = r"official(?:\s+(?:music\s+)?(?:video|audio|visualizer))?|lyrics?(?:\s+video)?|audio|video|hd|4k|hq|full\s+album"
+  value = re.sub(rf"(?i)\s*[\[(](?:{promo})[^\])]*[\])]", " ", value)
+  value = re.sub(rf"(?i)\s*[-–—|·]?\s*(?:{promo})\s*$", "", value)
   value = re.sub(r"(?i)\b(?:prod\.?|produced\s+by)\s+.*$", "", value)
   value = re.sub(r"(?i)\s+(?:ft\.?|feat\.?|featuring)\s+.+$", "", value)
-  value = "".join(ch for ch in value if unicodedata.category(ch) not in ("So", "Sk") and ord(ch) not in (0xFE0E, 0xFE0F))
-  return re.sub(r"\s+", " ", value).strip(" -–—|·,;:#")
+  # Эмодзи/символьные глифы и невидимые ZWJ/вариационные селекторы.
+  value = "".join(
+    ch for ch in value
+    if unicodedata.category(ch) not in ("So", "Sk", "Cf")
+    and ord(ch) not in (0xFE0E, 0xFE0F)
+  )
+  value = re.sub(r"\s+", " ", value)
+  return value.strip(" -–—|·,;:#")
 
 def split_artist_title(title, uploader=""):
   clean = _clean_lyrics_text(title)
@@ -683,9 +693,11 @@ def _lrc_to_plain_text(lrc_text):
   lines = []
   for raw in str(lrc_text or "").replace("\r", "").split("\n"):
     raw = raw.strip()
-    if not raw or raw.startswith("["):
+    if not raw or re.match(r"^\[(?:ar|al|ti|au|by|re|ve|length|offset):", raw, re.I):
       continue
-    lines.append(raw)
+    text = LRC_STAMP_RE.sub("", raw).strip()
+    if text:
+      lines.append(text)
   return "\n".join(lines).strip()
 
 def _duration_close(candidate_duration, target_duration, tolerance=None):
@@ -857,8 +869,10 @@ def fetch_lyrics_bundle(title, uploader="", duration=None):
   plain, synced, _real_duration = fetch_lyrics_detailed(title, uploader, duration)
   return (plain or "")[:12000], synced[:12000] if synced else None
 
-def fetch_lyrics(title, uploader=""):
-  return fetch_lyrics_bundle(title, uploader)[0] or None
+def fetch_lyrics(title, uploader="", duration=None):
+  """Предпочитает LRCLIB LRC; plain-текст используется только как fallback."""
+  plain, synced = fetch_lyrics_bundle(title, uploader, duration)
+  return (synced or plain or None)
 
 def fetch_synced_lyrics(title, uploader="", duration=None):
   return fetch_lyrics_bundle(title, uploader, duration)[1]
@@ -4623,12 +4637,34 @@ def handle_miniapp_lyrics_align(handler, query_params):
     "lyrics_source": lyric_source,
   })
 
+def _lyrics_preview_payload(payload):
+  """Отдаёт не-VIP только первые две строки, без таймкодов и альтернатив."""
+  payload = payload if isinstance(payload, dict) else {}
+  plain = str(payload.get("plain") or payload.get("lyrics") or "")
+  lines = [line.strip() for line in plain.splitlines() if line.strip()]
+  if not lines:
+    lines = [str(item.get("text") or "").strip() for item in payload.get("lines", [])
+             if isinstance(item, dict) and str(item.get("text") or "").strip()]
+  teaser_lines = lines[:2]
+  if not teaser_lines or payload.get("source") == "none" or payload.get("format") == "none":
+    return {"synced": False, "lines": [], "plain": "", "source": "preview",
+            "id": None, "alternatives": [], "preview": True, "has_more": False}
+  return {
+    "synced": False,
+    "lines": [],
+    "plain": "\n".join(teaser_lines),
+    "source": "preview",
+    "id": None,
+    "alternatives": [],
+    "preview": True,
+    "preview_line_count": 2,
+    "has_more": len(lines) > 2,
+  }
+
 def handle_miniapp_lyrics(handler, query_params):
   user = validate_miniapp_request(handler)
   if not user:
     return api_json(handler, 401, {"error": "Открой приложение через Telegram."})
-  if not is_user_vip(user["id"]):
-    return api_json(handler, 403, {"error": "👑 Тексты песен доступны только с VIP подпиской."})
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
   duration = str((query_params.get("duration") or [""])[0])[:20]
@@ -4642,9 +4678,16 @@ def handle_miniapp_lyrics(handler, query_params):
       pass
   track_url = str((query_params.get("url") or [""])[0])[:1000]
   selected_id = str((query_params.get("id") or [""])[0]).strip()
+  preview_only = str((query_params.get("preview") or [""])[0]).strip() == "1"
+  is_vip = is_user_vip(user["id"])
+  if not is_vip and (not preview_only or selected_id):
+    return api_json(handler, 403, {"error": "Полный текст песни и выбор версии доступны с VIP."})
   cache_key = _lyrics_cache_key(title, artist, ref_duration, track_url) + ("|id:" + selected_id if selected_id else "")
   cached = _lyrics_cache_get(cache_key)
   if cached:
+    if not is_vip:
+      teaser = _lyrics_preview_payload(cached)
+      return api_json(handler, 200, teaser)
     return api_json(handler, 200, cached)
 
   with _LYRICS_PENDING_LOCK:
@@ -4653,36 +4696,58 @@ def handle_miniapp_lyrics(handler, query_params):
     waiter.wait(timeout=8)
     cached = _lyrics_cache_get(cache_key)
     if cached:
-      return api_json(handler, 200, cached)
+      return api_json(handler, 200, cached if is_vip else _lyrics_preview_payload(cached))
 
   if not selected_id and _is_soundcloud_url(track_url):
     soundcloud_cached = _lyrics_cache_get(cache_key + "|sc")
     if soundcloud_cached:
-      return api_json(handler, 200, soundcloud_cached)
+      return api_json(handler, 200, soundcloud_cached if is_vip else _lyrics_preview_payload(soundcloud_cached))
     soundcloud_payload = _soundcloud_lyrics_payload(track_url)
     if soundcloud_payload:
       _lyrics_cache_set(cache_key + "|sc", soundcloud_payload)
       _lyrics_cache_set(cache_key, soundcloud_payload)
-      return api_json(handler, 200, soundcloud_payload)
+      return api_json(handler, 200, soundcloud_payload if is_vip else _lyrics_preview_payload(soundcloud_payload))
 
   try:
     selected = None
     candidates = []
     base_payload = _lyrics_cache_get(_lyrics_cache_key(title, artist, ref_duration, track_url)) if selected_id else None
     if selected_id:
-      # ID comes only from an LRCLIB alternative returned to this VIP client.
-      # Fetch just that record; reuse the cached result list instead of repeating /search.
+      # ID must belong to this track's candidate set; never let a caller use the
+      # endpoint as an arbitrary LRCLIB lyrics proxy.
+      if base_payload:
+        allowed_ids = {str(base_payload.get("id"))} if base_payload.get("id") is not None else set()
+        allowed_ids.update(
+          str(item.get("id")) for item in base_payload.get("alternatives", [])
+          if isinstance(item, dict) and item.get("id") is not None
+        )
+        try:
+          target_duration = float(ref_duration)
+        except (TypeError, ValueError):
+          target_duration = 0.0
+      else:
+        candidates, target_duration = _lrclib_find_candidates(title, artist, ref_duration)
+        if target_duration > 0:
+          candidates = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+        allowed_ids = {str(item.get("id")) for item in candidates if item.get("id") is not None}
+      if selected_id not in allowed_ids:
+        return api_json(handler, 404, {"error": "Эта версия текста больше не доступна."})
       selected = _lrclib_item_by_id(selected_id)
       if selected and not (selected.get("plainLyrics") or selected.get("syncedLyrics")):
         selected = None
-      if not base_payload:
-        candidates, _target_duration = _lrclib_find_candidates(title, artist, ref_duration)
+      if selected and target_duration > 0 and not _duration_close(selected.get("duration"), target_duration, 3.0):
+        selected = None
+      if not selected:
+        return api_json(handler, 404, {"error": "Выбранная версия не совпадает с длительностью трека."})
     else:
       candidates, target_duration = _lrclib_find_candidates(title, artist, ref_duration)
       accepted = candidates
       if target_duration > 0:
         accepted = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
       selected = accepted[0] if accepted else None
+      # Не предлагаем вручную версии, которые заведомо не соответствуют аудио.
+      if target_duration > 0:
+        candidates = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
 
     if selected_id and base_payload:
       alternatives = [dict(item) for item in base_payload.get("alternatives", []) if isinstance(item, dict)]
@@ -4722,7 +4787,7 @@ def handle_miniapp_lyrics(handler, query_params):
       _lyrics_cache_set(cache_key, payload)
       if _is_soundcloud_url(track_url) and not selected_id:
         _schedule_soundcloud_lyrics(track_url, cache_key)
-      return api_json(handler, 200, payload)
+      return api_json(handler, 200, payload if is_vip else _lyrics_preview_payload(payload))
   except Exception as e:
     print(f"Ошибка поиска LRCLIB для Mini App: {e!r}")
 
@@ -4732,7 +4797,7 @@ def handle_miniapp_lyrics(handler, query_params):
     plain=f"Текст песни «{_clean_lyrics_text(title)}» не найден в базе.", source="none"
   )
   _lyrics_cache_set(cache_key, payload)
-  api_json(handler, 200, payload)
+  api_json(handler, 200, payload if is_vip else _lyrics_preview_payload(payload))
 
 def download_track_for_miniapp(user_id, track, effect="none"):
   send_track(user_id, track, effect, status_msg_id=None, user_id=user_id)
