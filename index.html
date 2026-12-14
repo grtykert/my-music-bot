@@ -251,6 +251,13 @@
 
     .lyrics-box { margin-top:12px; padding:14px; border-radius:14px; background:rgba(0,0,0,0.3); font-size:13px; line-height:1.6; white-space:pre-wrap; max-height:50vh; overflow-y:auto; color:var(--text); user-select:text; }
     .lyrics-box .lrc-time { color:var(--muted); font-weight:700; }
+    .lyrics-preview-note { margin-bottom:10px; color:var(--muted); font-size:12px; line-height:1.45; }
+    .lyrics-preview-lines { display:grid; gap:8px; }
+    .lyrics-preview-line { padding:2px 0; line-height:1.55; }
+    .lyrics-preview-blur { display:grid; gap:9px; margin-top:7px; opacity:.55; filter:blur(4px); user-select:none; pointer-events:none; }
+    .lyrics-preview-blur span { display:block; height:14px; border-radius:5px; background:color-mix(in srgb,var(--text) 55%,transparent); }
+    .lyrics-preview-blur span:nth-child(2) { width:84%; }
+    .lyrics-preview-blur span:nth-child(3) { width:68%; }
 
     /* ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА С СИНХРОНИЗАЦИЕЙ И АВТОПРОКРУТКОЙ */
     .lyrics-sheet { position:fixed; inset:0; z-index:80; display:none; flex-direction:column; background:color-mix(in srgb,var(--bg) 94%,black); backdrop-filter:blur(16px); padding:calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
@@ -575,7 +582,8 @@
     <div class="modal-card">
       <h3 id="lyricsTitle" style="margin:0;">📜 Текст песни</h3>
       <div class="lyrics-box" id="lyricsBody">Загрузка слов песни...</div>
-      <button class="primary-btn" style="margin-top:14px;" id="closeLyricsBtn" type="button">Закрыть</button>
+      <button class="primary-btn" style="margin-top:12px;" id="lyricsVipBtn" type="button" hidden>Открыть с VIP</button>
+      <button class="primary-btn" style="margin-top:10px;" id="closeLyricsBtn" type="button">Закрыть</button>
     </div>
   </div>
 
@@ -842,14 +850,24 @@
           : 'Нажми, чтобы выровнять текст по голосу (займёт ~10–20 сек)';
       }
 
-      function applyLyricShift() {
-        inlineLyricLines = lyricBaseLines.slice();
-        inlineLyricTimes = lyricBaseTimes.map(time => Math.max(0, time + lyricShift));
+      function lyricSpeedFactor() {
+        const rate = Number(audioPlayer.playbackRate) || 1;
+        const track = state.nowPlaying || {};
+        const effect = String(track.effect || track.audio_effect || '').toLowerCase();
+        const effectRate = effect === 'slowed' ? (44100 / 37485)
+          : effect === 'nightcore' ? (44100 / 55125) : 1;
+        return rate * effectRate;
       }
 
-      // Время старта строки с поправкой пользователя (для проверки попадания).
+      function applyLyricShift() {
+        inlineLyricLines = lyricBaseLines.slice();
+        const speed = lyricSpeedFactor();
+        inlineLyricTimes = lyricBaseTimes.map(time => Math.max(0, time * speed + lyricShift));
+      }
+
+      // Время стартовой метки в шкале текущего аудио.
       function adjustedLineTime(index) {
-        return ((lyricBaseTimes[index] ?? 0) + lyricShift) * (Number(audioPlayer.playbackRate) || 1);
+        return inlineLyricTimes[index] ?? 0;
       }
 
       function estimateIntro(duration) {
@@ -895,10 +913,7 @@
 
       function currentAudioTime() {
         const position = Number(audioPlayer.currentTime);
-        const rate = Number(audioPlayer.playbackRate) || 1;
-        // Таймкоды и курсор переводим в одну шкалу playback-rate; при скорости 0.8/1.2
-        // строки масштабируются синхронно, а seeking ниже возвращает время в media-секунды.
-        return Number.isFinite(position) && position > 0 ? position * rate : 0;
+        return Number.isFinite(position) && position > 0 ? position : 0;
       }
 
       // Реальная длительность текущего трека. После смены src audioPlayer.duration
@@ -1075,6 +1090,8 @@
         if (!data) return false;
         const timedLines = data.timedLines || [];
         state.lastLyricsServedDuration = Number(sourceDuration) || 0;
+        lyricAlternatives = Array.isArray(data.alternatives) ? data.alternatives : [];
+        renderLyricAlternatives();
         let applied = false;
         if (timedLines.length) {
           renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
@@ -1149,10 +1166,9 @@
           });
           return;
         }
-        const lyricRate = Number(audioPlayer.playbackRate) || 1;
-        if (now < inlineLyricTimes[0] * lyricRate - 0.05) {
+        if (now < inlineLyricTimes[0] - 0.05) {
           box.replaceChildren();
-          const waitLeft = Math.max(0, inlineLyricTimes[0] * lyricRate - now);
+          const waitLeft = Math.max(0, inlineLyricTimes[0] - now);
           const waiting = document.createElement('span');
           waiting.className = 'lyrics-placeholder';
           waiting.textContent = waitLeft >= 1.5
@@ -1162,8 +1178,8 @@
           return;
         }
         const active = findLyricIndex(now);
-        const startAt = inlineLyricTimes[active] * lyricRate;
-        const endAt = (inlineLyricTimes[active + 1] ?? (duration || inlineLyricTimes[active] + 4)) * lyricRate;
+        const startAt = inlineLyricTimes[active];
+        const endAt = inlineLyricTimes[active + 1] ?? (duration || inlineLyricTimes[active] + 4);
         const lineProgress = endAt > startAt
           ? Math.min(1, Math.max(0, (now - startAt) / (endAt - startAt)))
           : 0;
@@ -1318,8 +1334,7 @@
       function openLyricsSheet() {
         if (!state.nowPlaying) { notify('Сначала включи трек.'); return; }
         if (!state.isVip) {
-          notify('👑 Тексты песен доступны только с VIP!');
-          showScreen('vip');
+          openLyrics(state.nowPlaying);
           return;
         }
         lyricsSheetOpen = true;
@@ -1709,8 +1724,10 @@
       });
       audioPlayer.addEventListener('timeupdate', updatePlayerControls);
       audioPlayer.addEventListener('ratechange', () => {
-        // currentTime is already expressed in media seconds; refresh highlight immediately
-        // when speed changes. Duration-based mapping below handles tempo-rendered variants.
+        // Перемасштабируем LRC при изменении скорости, не сдвигая пользовательскую
+        // поправку на ±0.5 с вместе с playbackRate.
+        if (lyricBaseTimes.length) applyLyricShift();
+        lyricActiveIndex = -1;
         renderInlineLyrics();
         renderLyricsSheet(true);
       });
@@ -2009,13 +2026,10 @@
 
       // ТЕКСТ ПЕСНИ (VIP) — предпросмотр без запуска трека
       async function openLyrics(track) {
-        if (!state.isVip) {
-          notify('👑 Тексты песен доступны только с VIP!');
-          showScreen('vip');
-          return;
-        }
-        $('lyricsTitle').textContent = `📜 ${track.title}`;
-        $('lyricsBody').textContent = 'Ищу текст песни в базе...';
+        const previewOnly = !state.isVip;
+        $('lyricsTitle').textContent = `Текст песни · ${track.title || 'Без названия'}`;
+        $('lyricsBody').textContent = previewOnly ? 'Загружаю превью…' : 'Ищу текст песни в базе...';
+        $('lyricsVipBtn').hidden = !previewOnly;
         $('lyricsModal').classList.add('open');
         try {
           const query = new URLSearchParams({
@@ -2023,11 +2037,38 @@
             duration: track.duration != null ? String(track.duration) : '',
             url: track.url || '', t: String(Date.now())
           });
+          if (previewOnly) query.set('preview', '1');
           const res = await api(`/api/lyrics?${query.toString()}`);
           const body = $('lyricsBody');
           body.replaceChildren();
+          if (previewOnly) {
+            const note = document.createElement('div');
+            note.className = 'lyrics-preview-note';
+            note.textContent = 'Превью: первые две строки. Полный текст и синхронизация доступны с VIP.';
+            const lines = document.createElement('div');
+            lines.className = 'lyrics-preview-lines';
+            String(res.plain || '').split(/\r?\n/).filter(Boolean).slice(0, 2).forEach(text => {
+              const row = document.createElement('div');
+              row.className = 'lyrics-preview-line';
+              row.textContent = text;
+              lines.append(row);
+            });
+            if (!lines.childElementCount) {
+              const empty = document.createElement('div');
+              empty.className = 'lyrics-preview-note';
+              empty.textContent = 'Превью для этой композиции не найдено.';
+              lines.append(empty);
+            }
+            const blurred = document.createElement('div');
+            blurred.className = 'lyrics-preview-blur';
+            blurred.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < 3; i++) blurred.append(document.createElement('span'));
+            body.append(note, lines);
+            if (res.has_more !== false) body.append(blurred);
+            $('lyricsVipBtn').hidden = false;
+          } else {
           const synced = parseLrcTimestamps(String(res.synced_lyrics || ''));
-          if (synced.length >= 4) {
+          if (synced.length > 0) {
             const note = document.createElement('div');
             note.style.cssText = 'margin-bottom:8px;color:var(--muted);font-size:11px;';
             note.textContent = '⏱ С метками времени — включи трек и нажми на текст в плеере для синхронизации.';
@@ -2041,12 +2082,22 @@
               body.append(row);
             });
           } else {
-            body.textContent = res.lyrics || 'Текст для этого трека не найден.';
+            const note = document.createElement('div');
+            note.style.cssText = 'margin-bottom:8px;color:var(--muted);font-size:11px;';
+            note.textContent = 'Без синхронизации';
+            const plain = document.createElement('div');
+            plain.textContent = res.plain || res.lyrics || 'Текст для этого трека не найден.';
+            body.append(note, plain);
+          }
           }
         } catch (e) {
           $('lyricsBody').textContent = e.message;
         }
       }
+      $('lyricsVipBtn').onclick = () => {
+        $('lyricsModal').classList.remove('open');
+        showScreen('vip');
+      };
       $('closeLyricsBtn').onclick = () => $('lyricsModal').classList.remove('open');
       $('lyricsModal').addEventListener('click', e => { if (e.target === $('lyricsModal')) $('lyricsModal').classList.remove('open'); });
 
@@ -2355,7 +2406,7 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b331f38cfa3ed',t:'MTc5NzIzMDI0Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b331f38cfa3ed',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
 
 
