@@ -1136,8 +1136,6 @@ def vip_list_admin(message):
 @bot.message_handler(commands=['lyrics'])
 def lyrics_command(message):
   register_user(message.chat.id)
-  if not is_user_vip(message.from_user.id):
-    return bot.reply_to(message, "📜 Тексты песен доступны только с VIP. Подробнее: /vip")
   args = message.text.split(maxsplit=1)
   if len(args) < 2:
     return bot.reply_to(message, "❗️ Пример: `/lyrics Artist - Название`", parse_mode="Markdown")
@@ -4597,7 +4595,7 @@ def handle_miniapp_lyrics_align(handler, query_params):
   if not user:
     return api_json(handler, 401, {"error": "Открой приложение через Telegram."})
   if not is_user_vip(user["id"]):
-    return api_json(handler, 403, {"error": "👑 Тексты песен доступны только с VIP подпиской."})
+    return api_json(handler, 403, {"error": "👑 Авто-выравнивание текста по голосу доступно только с VIP."})
   if lyrics_aligner is None or not lyrics_aligner.is_available():
     return api_json(handler, 503, {
       "error": "Авто-выравнивание не установлено на сервере.",
@@ -4637,29 +4635,6 @@ def handle_miniapp_lyrics_align(handler, query_params):
     "lyrics_source": lyric_source,
   })
 
-def _lyrics_preview_payload(payload):
-  """Отдаёт не-VIP только первые две строки, без таймкодов и альтернатив."""
-  payload = payload if isinstance(payload, dict) else {}
-  plain = str(payload.get("plain") or payload.get("lyrics") or "")
-  lines = [line.strip() for line in plain.splitlines() if line.strip()]
-  if not lines:
-    lines = [str(item.get("text") or "").strip() for item in payload.get("lines", [])
-             if isinstance(item, dict) and str(item.get("text") or "").strip()]
-  teaser_lines = lines[:2]
-  if not teaser_lines or payload.get("source") == "none" or payload.get("format") == "none":
-    return {"synced": False, "lines": [], "plain": "", "source": "preview",
-            "id": None, "alternatives": [], "preview": True, "has_more": False}
-  return {
-    "synced": False,
-    "lines": [],
-    "plain": "\n".join(teaser_lines),
-    "source": "preview",
-    "id": None,
-    "alternatives": [],
-    "preview": True,
-    "preview_line_count": 2,
-    "has_more": len(lines) > 2,
-  }
 
 def handle_miniapp_lyrics(handler, query_params):
   user = validate_miniapp_request(handler)
@@ -4678,16 +4653,9 @@ def handle_miniapp_lyrics(handler, query_params):
       pass
   track_url = str((query_params.get("url") or [""])[0])[:1000]
   selected_id = str((query_params.get("id") or [""])[0]).strip()
-  preview_only = str((query_params.get("preview") or [""])[0]).strip() == "1"
-  is_vip = is_user_vip(user["id"])
-  if not is_vip and (not preview_only or selected_id):
-    return api_json(handler, 403, {"error": "Полный текст песни и выбор версии доступны с VIP."})
   cache_key = _lyrics_cache_key(title, artist, ref_duration, track_url) + ("|id:" + selected_id if selected_id else "")
   cached = _lyrics_cache_get(cache_key)
   if cached:
-    if not is_vip:
-      teaser = _lyrics_preview_payload(cached)
-      return api_json(handler, 200, teaser)
     return api_json(handler, 200, cached)
 
   with _LYRICS_PENDING_LOCK:
@@ -4696,17 +4664,17 @@ def handle_miniapp_lyrics(handler, query_params):
     waiter.wait(timeout=8)
     cached = _lyrics_cache_get(cache_key)
     if cached:
-      return api_json(handler, 200, cached if is_vip else _lyrics_preview_payload(cached))
+      return api_json(handler, 200, cached)
 
   if not selected_id and _is_soundcloud_url(track_url):
     soundcloud_cached = _lyrics_cache_get(cache_key + "|sc")
     if soundcloud_cached:
-      return api_json(handler, 200, soundcloud_cached if is_vip else _lyrics_preview_payload(soundcloud_cached))
+      return api_json(handler, 200, soundcloud_cached)
     soundcloud_payload = _soundcloud_lyrics_payload(track_url)
     if soundcloud_payload:
       _lyrics_cache_set(cache_key + "|sc", soundcloud_payload)
       _lyrics_cache_set(cache_key, soundcloud_payload)
-      return api_json(handler, 200, soundcloud_payload if is_vip else _lyrics_preview_payload(soundcloud_payload))
+      return api_json(handler, 200, soundcloud_payload)
 
   try:
     selected = None
@@ -4787,7 +4755,7 @@ def handle_miniapp_lyrics(handler, query_params):
       _lyrics_cache_set(cache_key, payload)
       if _is_soundcloud_url(track_url) and not selected_id:
         _schedule_soundcloud_lyrics(track_url, cache_key)
-      return api_json(handler, 200, payload if is_vip else _lyrics_preview_payload(payload))
+      return api_json(handler, 200, payload)
   except Exception as e:
     print(f"Ошибка поиска LRCLIB для Mini App: {e!r}")
 
@@ -4797,7 +4765,7 @@ def handle_miniapp_lyrics(handler, query_params):
     plain=f"Текст песни «{_clean_lyrics_text(title)}» не найден в базе.", source="none"
   )
   _lyrics_cache_set(cache_key, payload)
-  api_json(handler, 200, payload if is_vip else _lyrics_preview_payload(payload))
+  api_json(handler, 200, payload)
 
 def download_track_for_miniapp(user_id, track, effect="none"):
   send_track(user_id, track, effect, status_msg_id=None, user_id=user_id)
@@ -4833,7 +4801,7 @@ def handle_miniapp_post(handler, path, payload):
     try:
       link = bot.create_invoice_link(
         title=info["title"],
-        description=f"VIP подписка на {days} дн.: без обязательной подписки, до 50 треков, тексты, эффекты, темы.",
+        description=f"VIP подписка на {days} дн.: без обязательной подписки, до 50 треков, свой акцентный цвет, эффекты и темы.",
         payload=f"vip_{days}",
         provider_token="",
         currency="XTR",
@@ -4937,7 +4905,7 @@ if __name__ == '__main__':
     bot.set_my_commands([
       telebot.types.BotCommand("app", "🎧 Открыть плеер"),
       telebot.types.BotCommand("vip", "👑 VIP подписка"),
-      telebot.types.BotCommand("lyrics", "📜 Текст песни (VIP)"),
+      telebot.types.BotCommand("lyrics", "📜 Бесплатный текст песни"),
       telebot.types.BotCommand("settings", "⚙️ Настройки поиска"),
       telebot.types.BotCommand("donate", "Поддержка разработчика")
     ])
