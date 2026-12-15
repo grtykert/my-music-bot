@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ru">
 <head>
@@ -838,7 +839,9 @@
       let audioMetaWaiters = [];      // колбэки, ждущие метаданные текущего трека
       let lyricSyncQuality = 'none'; // none | exact | approx | voice
       let voiceAlignInFlight = false;
-      let voiceAlignFailedAt = 0;
+      const voiceAlignFailedAt = new Map();
+      let lyricSpeedMode = 'normal';
+      let lyricTempoFactor = 1;
       let lyricFetchToken = 0;
       let lyricShift = 0;
       let lyricActiveIndex = -1;
@@ -882,30 +885,42 @@
         if (value) value.textContent = `${lyricShift > 0 ? '+' : ''}${lyricShift.toFixed(1)} с`;
       }
 
+      function detectLyricSpeedMode(track, actualDuration = 0, referenceDuration = 0) {
+        const title = String(track && track.title || '').toLowerCase();
+        if (/\b((?:(?:super|ultra|very)\s*)?slowed|daycore|slow\s*(?:\+|and)?\s*reverb)\b/.test(title) || title.includes('замедлен')) return 'slowed';
+        if (/\b((?:sped|speed)[\s-]*up|nightcore|accelerated)\b/.test(title) || title.includes('ускорен')) return 'accelerated';
+        const ratio = Number(actualDuration) > 0 && Number(referenceDuration) > 0
+          ? Number(actualDuration) / Number(referenceDuration) : 1;
+        if (ratio <= 0.94) return 'accelerated';
+        if (ratio >= 1.06) return 'slowed';
+        return 'normal';
+      }
+
       function updateLyricSyncChip() {
         const chip = $('lyricSyncChip');
         if (!chip) return;
         chip.classList.remove('exact', 'approx', 'voice', 'busy');
+        const speedLabel = lyricSpeedMode === 'accelerated' ? 'ускоренная' : lyricSpeedMode === 'slowed' ? 'замедленная' : '';
+        const speedRatio = Math.abs(Number(lyricTempoFactor) - 1) > 0.03 ? ` ×${Number(lyricTempoFactor).toFixed(2)}` : '';
+        const speedSuffix = speedLabel ? ` · ${speedLabel}${speedRatio}` : '';
         if (voiceAlignInFlight) {
           chip.textContent = '🎤 Слушаю трек…';
           chip.classList.add('voice', 'busy');
         } else if (lyricSyncQuality === 'voice') {
-          chip.textContent = '🎤 По голосу — точно';
+          chip.textContent = `🎤 По голосу точно${speedSuffix}`;
           chip.classList.add('voice');
         } else if (lyricSyncQuality === 'exact') {
-          chip.textContent = '✓ По меткам времени';
+          chip.textContent = `✓ По меткам времени${speedSuffix}`;
           chip.classList.add('exact');
         } else if (lyricSyncQuality === 'approx') {
-          chip.textContent = state.isVip ? '~ Примерная · выровнять по голосу' : '~ Примерная синхронизация';
+          chip.textContent = `~ Примерная · точнее по аудио${speedSuffix}`;
           chip.classList.add('approx');
         } else {
           chip.textContent = 'Текст без меток времени';
         }
         chip.title = lyricSyncQuality === 'voice'
-          ? 'Строки привязаны к реальному исполнению'
-          : state.isVip
-            ? 'Нажми, чтобы дополнительно выровнять текст по голосу'
-            : 'Текст бесплатный. Авто-выравнивание по голосу доступно с VIP.';
+          ? 'Строки выровнены по звучащему вокалу'
+          : 'Нажми, чтобы попробовать точное выравнивание по аудио';
       }
 
       function lyricSpeedFactor() {
@@ -1040,10 +1055,11 @@
       // (faster-whisper) и возвращает точные моменты каждой строки.
       const voiceAlignTried = new Set();   // url треков, где авто-выравнивание уже запускалось
 
-      function autoAlignTimingIsSuspect() {
+      function autoAlignTimingIsSuspect(track) {
         // «По голосу» уже применено — не трогаем.
         if (lyricSyncQuality === 'voice') return false;
-        if (Date.now() - voiceAlignFailedAt < 240000) return false;
+        const failedAt = voiceAlignFailedAt.get(track && track.url) || 0;
+        if (Date.now() - failedAt < 240000) return false;
         // Явная поправка от пользователя — уважаем, не перебиваем.
         if (Math.abs(lyricShift) > 0.05) return false;
         const times = lyricBaseTimes || [];
@@ -1066,15 +1082,15 @@
       }
 
       function maybeAutoAlignLyrics(track) {
-        if (!track || !track.url || !state.isVip) return;
+        if (!track || !track.url) return;
         if (voiceAlignTried.has(track.url)) return;
-        if (!autoAlignTimingIsSuspect()) return;
+        if (!autoAlignTimingIsSuspect(track)) return;
         voiceAlignTried.add(track.url);
         alignLyricsByVoice(track, {});
       }
 
       async function alignLyricsByVoice(track, options = {}) {
-        if (!track || !track.url || !state.isVip) return false;
+        if (!track || !track.url) return false;
         if (voiceAlignInFlight) return false;
         if (lyricSyncQuality === 'voice' && !options.force) return true;
         if (!inlineLyricLines.length) return false;
@@ -1089,11 +1105,12 @@
             url: track.url || '',
             text,
             duration: track.duration != null ? String(track.duration) : '',
+            reference_duration: String(lyricsConfirmed[track.url]?.referenceDuration || lyricsConfirmed[track.url]?.sourceDuration || 0),
           });
           const data = await api(`/api/lyrics/align?${query.toString()}`);
           if (state.nowPlaying?.url !== track.url) return false;
           if (!data || !data.aligned || !Array.isArray(data.lines) || data.lines.length < 2) {
-            voiceAlignFailedAt = Date.now();
+            voiceAlignFailedAt.set(track.url, Date.now());
             if (options.notifyStart) notify('Не удалось распознать — оставили как было.');
             return false;
           }
@@ -1104,7 +1121,7 @@
           }
           return true;
         } catch (e) {
-          voiceAlignFailedAt = Date.now();
+          voiceAlignFailedAt.set(track.url, Date.now());
           if (options.notifyStart) notify(`Выравнивание недоступно: ${e.message || 'ошибка'}`);
           return false;
         } finally {
@@ -1121,6 +1138,10 @@
         if (sorted.length < 2) return false;
         lyricBaseLines = sorted.map(item => item.text);
         lyricBaseTimes = sorted.map(item => item.time);
+        const actualDuration = Number(state.nowPlaying?.duration) || Number(audioPlayer.duration) || 0;
+        const referenceDuration = Number(meta.reference_duration) || 0;
+        lyricSpeedMode = meta.speed_mode || detectLyricSpeedMode(track, actualDuration, referenceDuration);
+        lyricTempoFactor = Number(meta.tempo_factor) || (referenceDuration > 0 && actualDuration > 0 ? Number((referenceDuration / actualDuration).toFixed(3)) : 1);
         lyricSyncQuality = 'voice';
         // Выравнивание по голосу — уже по реальному аудио: пользовательская
         // поправка обнуляется, старые сохранённые сдвиги больше не актуальны.
@@ -1136,8 +1157,13 @@
         if (track?.url) {
           voiceAlignTried.add(track.url);
           lyricsConfirmed[track.url] = {
-            data: { timedLines: sorted, plainText: '', sourceDuration: 0, voiceAligned: true },
+            data: {
+              timedLines: sorted, plainText: '', sourceDuration: 0, voiceAligned: true,
+              speed_mode: meta.speed_mode, tempo_factor: meta.tempo_factor,
+              reference_duration: meta.reference_duration,
+            },
             sourceDuration: 0,
+            referenceDuration: Number(meta.reference_duration) || 0,
           };
         }
         return true;
@@ -1155,7 +1181,7 @@
           renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
           applied = true;
         } else if (data.plainText) {
-          renderPlainLyrics(track, data.plainText);
+          renderPlainLyrics(track, data.plainText, Number(sourceDuration) || 0);
           applied = true;
         } else if (timedLines.length) {
           renderSyncedLyrics(track, timedLines, Number(sourceDuration) || 0);
@@ -1163,8 +1189,10 @@
         }
         if (applied) {
           // Данные уже пришли из выравнивания по голосу — сохраняем статус.
-          if (data.voiceAligned && lyricSyncQuality !== 'voice') {
+          if (data.voiceAligned) {
             lyricSyncQuality = 'voice';
+            lyricSpeedMode = data.speed_mode || lyricSpeedMode;
+            lyricTempoFactor = Number(data.tempo_factor) || lyricTempoFactor;
             updateLyricSyncChip();
           }
           maybeAutoAlignLyrics(track);
@@ -1178,6 +1206,8 @@
         lyricBaseLines = [];
         lyricBaseTimes = [];
         lyricSyncQuality = 'none';
+        lyricSpeedMode = 'normal';
+        lyricTempoFactor = 1;
         lyricActiveIndex = -1;
         lyricAlternatives = [];
         renderLyricAlternatives();
@@ -1371,10 +1401,6 @@
           if (!state.nowPlaying) return;
           if (lyricSyncQuality === 'voice') {
             notify('🎤 Текст уже привязан к реальному исполнению.');
-            return;
-          }
-          if (!state.isVip) {
-            notify('Текст песни бесплатный. Авто-выравнивание по голосу доступно с VIP.');
             return;
           }
           alignLyricsByVoice(state.nowPlaying, { notifyStart: true, force: true });
@@ -1608,39 +1634,46 @@
         const currentAudioDuration = audioMetaForUrl === (track.url || '') && Number.isFinite(audioPlayer.duration)
           ? audioPlayer.duration : 0;
         const realDuration = currentAudioDuration > 0 ? currentAudioDuration : Number(track.duration) || 0;
+        const referenceDuration = Number(sourceDuration) || 0;
         let lines = timedLines.slice().sort((a, b) => a.time - b.time);
-        // Версия LRC могла быть снята с другой (radio edit / extended) версии:
-        // мягко растягиваем/сжимаем тайминги под длительность играющего файла.
-        if (sourceDuration > 0 && realDuration > 0) {
-          const ratio = realDuration / sourceDuration;
-          if (Number.isFinite(ratio) && ratio > 0.70 && ratio < 1.50 && Math.abs(ratio - 1) > 0.004) {
-            lines = lines.map(item => ({ time: item.time * ratio, text: item.text }));
-          }
+        const ratio = referenceDuration > 0 && realDuration > 0 ? realDuration / referenceDuration : 1;
+        lyricSpeedMode = detectLyricSpeedMode(track, realDuration, referenceDuration);
+        lyricTempoFactor = referenceDuration > 0 && realDuration > 0
+          ? Number((referenceDuration / realDuration).toFixed(3)) : 1;
+        // Scale reference LRC to the actual audio timeline, including common slowed/sped-up versions.
+        if (Number.isFinite(ratio) && ratio >= 0.55 && ratio <= 1.8 && Math.abs(ratio - 1) > 0.004) {
+          lines = lines.map(item => ({ time: item.time * ratio, text: item.text }));
         }
         lyricBaseLines = lines.map(item => item.text);
         lyricBaseTimes = lines.map(item => item.time);
-        lyricMappedDuration = realDuration || Number(sourceDuration) || 0;
+        lyricMappedDuration = realDuration || referenceDuration;
         lyricSyncQuality = 'exact';
         applyLyricShift();
         lyricActiveIndex = -1;
         $('inlineLyrics').dataset.approx = 'false';
         renderInlineLyrics();
+        updateLyricSyncChip();
         if (lyricsSheetOpen) { buildLyricsSheet(); updateLyricSyncChip(); renderLyricsSheet(true); }
       }
 
-      function renderPlainLyrics(track, lyrics) {
+      function renderPlainLyrics(track, lyrics, sourceDuration = 0) {
         const lines = splitLyricText(lyrics);
         if (!lines.length) {
           setInlineLyricsMessage('Текст песни не найден в базе');
           return;
         }
         lyricBaseLines = lines;
-        lyricBaseTimes = [];
-        inlineLyricLines = lines.slice();
-        inlineLyricTimes = [];
-        lyricSyncQuality = 'none';
+        const realDuration = audioMetaForUrl === (track.url || '') && Number.isFinite(audioPlayer.duration)
+          ? audioPlayer.duration : 0;
+        const duration = realDuration > 0 ? realDuration : Number(track.duration) || 0;
+        lyricBaseTimes = distributePlainLines(lines, [], duration);
+        lyricMappedDuration = duration;
+        lyricSpeedMode = detectLyricSpeedMode(track, duration, sourceDuration);
+        lyricTempoFactor = sourceDuration > 0 && duration > 0 ? Number((sourceDuration / duration).toFixed(3)) : 1;
+        lyricSyncQuality = 'approx';
         lyricActiveIndex = -1;
-        $('inlineLyrics').dataset.approx = 'false';
+        $('inlineLyrics').dataset.approx = 'true';
+        applyLyricShift();
         renderInlineLyrics();
         if (lyricsSheetOpen) { buildLyricsSheet(); updateLyricSyncChip(); renderLyricsSheet(true); }
       }
@@ -2065,6 +2098,7 @@
 
       function updateVipUI() {
         const pill = $('vipHeaderPill');
+        const profileVipStatus = $('profileVipStatus');
         document.querySelectorAll('.theme-btn').forEach(btn => {
           btn.classList.toggle('locked', btn.dataset.theme !== 'default' && !state.isVip);
         });
@@ -2075,21 +2109,22 @@
           ? 'Выбери любой цвет для кнопок и акцентных элементов интерфейса.'
           : 'Доступно только с VIP-подпиской.';
         if (state.isVip) {
-          pill.className = 'vip-pill';
-          pill.textContent = '👑 VIP';
-          range.max = "50";
+          if (pill) { pill.className = 'vip-pill'; pill.textContent = '👑 VIP'; }
+          range.max = '50';
           $('sliderNote').textContent = 'VIP режим активен: выдача до 50 треков!';
           $('rangeLabels').innerHTML = '<span>5</span><span>15</span><span>25</span><span>35</span><span>50</span>';
           const exp = new Date(state.vipExpires * 1000);
-          $('vipStatusText').textContent = `✅ Твой VIP активен до ${exp.toLocaleDateString('ru-RU')} ${exp.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+          const date = `${exp.toLocaleDateString('ru-RU')} ${exp.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+          $('vipStatusText').textContent = `✅ Твой VIP активен до ${date}`;
+          if (profileVipStatus) profileVipStatus.textContent = `Активна до ${date}`;
         } else {
-          pill.className = 'vip-pill inactive';
-          pill.textContent = '👑 VIP';
-          range.max = "25";
-          if (Number(range.value) > 25) range.value = "25";
+          if (pill) { pill.className = 'vip-pill inactive'; pill.textContent = '👑 VIP'; }
+          range.max = '25';
+          if (Number(range.value) > 25) range.value = '25';
           $('sliderNote').textContent = 'Обычный лимит: до 25 (до 50 с VIP).';
           $('rangeLabels').innerHTML = '<span>5</span><span>10</span><span>15</span><span>20</span><span>25</span>';
           $('vipStatusText').textContent = '❌ У тебя пока нет активного VIP-статуса';
+          if (profileVipStatus) profileVipStatus.textContent = 'Подписка не активна';
         }
         updateSlider();
       }
@@ -2509,5 +2544,3 @@
   </script>
 <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
-
-
