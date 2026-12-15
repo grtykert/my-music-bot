@@ -249,13 +249,6 @@
 
     .lyrics-box { margin-top:12px; padding:14px; border-radius:14px; background:rgba(0,0,0,0.3); font-size:13px; line-height:1.6; white-space:pre-wrap; max-height:50vh; overflow-y:auto; color:var(--text); user-select:text; }
     .lyrics-box .lrc-time { color:var(--muted); font-weight:700; }
-    .lyrics-preview-note { margin-bottom:10px; color:var(--muted); font-size:12px; line-height:1.45; }
-    .lyrics-preview-lines { display:grid; gap:8px; }
-    .lyrics-preview-line { padding:2px 0; line-height:1.55; }
-    .lyrics-preview-blur { display:grid; gap:9px; margin-top:7px; opacity:.55; filter:blur(4px); user-select:none; pointer-events:none; }
-    .lyrics-preview-blur span { display:block; height:14px; border-radius:5px; background:color-mix(in srgb,var(--text) 55%,transparent); }
-    .lyrics-preview-blur span:nth-child(2) { width:84%; }
-    .lyrics-preview-blur span:nth-child(3) { width:68%; }
 
     /* ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА С СИНХРОНИЗАЦИЕЙ И АВТОПРОКРУТКОЙ */
     .lyrics-sheet { position:fixed; inset:0; z-index:80; display:none; flex-direction:column; background:color-mix(in srgb,var(--bg) 94%,black); backdrop-filter:blur(16px); padding:calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
@@ -539,7 +532,7 @@
         <ul class="vip-features">
           <li><span>🚀</span><div><strong>Без обязательной подписки</strong> на группу, пока VIP активен</div></li>
           <li><span>📈</span><div><strong>Лимит до 50 треков</strong> в поиске за один раз</div></li>
-          <li><span>📜</span><div><strong>Тексты песен</strong> прямо в приложении и в боте</div></li>
+          <li><span>🌈</span><div><strong>Свой акцентный цвет</strong> приложения и VIP-темы оформления</div></li>
           <li><span>🎚</span><div><strong>Bass Boost, 8D, Slowed & Nightcore</strong> при скачивании</div></li>
           <li><span>🎨</span><div><strong>Эксклюзивные VIP-темы</strong> оформления интерфейса</div></li>
         </ul>
@@ -645,7 +638,6 @@
     <div class="modal-card">
       <h3 id="lyricsTitle" style="margin:0;">📜 Текст песни</h3>
       <div class="lyrics-box" id="lyricsBody">Загрузка слов песни...</div>
-      <button class="primary-btn" style="margin-top:12px;" id="lyricsVipBtn" type="button" hidden>Открыть с VIP</button>
       <button class="primary-btn" style="margin-top:10px;" id="closeLyricsBtn" type="button">Закрыть</button>
     </div>
   </div>
@@ -904,14 +896,16 @@
           chip.textContent = '✓ По меткам времени';
           chip.classList.add('exact');
         } else if (lyricSyncQuality === 'approx') {
-          chip.textContent = '~ Примерная · выровнять по голосу';
+          chip.textContent = state.isVip ? '~ Примерная · выровнять по голосу' : '~ Примерная синхронизация';
           chip.classList.add('approx');
         } else {
           chip.textContent = 'Текст без меток времени';
         }
         chip.title = lyricSyncQuality === 'voice'
           ? 'Строки привязаны к реальному исполнению'
-          : 'Нажми, чтобы выровнять текст по голосу (займёт ~10–20 сек)';
+          : state.isVip
+            ? 'Нажми, чтобы дополнительно выровнять текст по голосу'
+            : 'Текст бесплатный. Авто-выравнивание по голосу доступно с VIP.';
       }
 
       function lyricSpeedFactor() {
@@ -1379,6 +1373,10 @@
             notify('🎤 Текст уже привязан к реальному исполнению.');
             return;
           }
+          if (!state.isVip) {
+            notify('Текст песни бесплатный. Авто-выравнивание по голосу доступно с VIP.');
+            return;
+          }
           alignLyricsByVoice(state.nowPlaying, { notifyStart: true, force: true });
         });
         $('lyricsSheetSync').addEventListener('click', () => {
@@ -1397,10 +1395,6 @@
 
       function openLyricsSheet() {
         if (!state.nowPlaying) { notify('Сначала включи трек.'); return; }
-        if (!state.isVip) {
-          openLyrics(state.nowPlaying);
-          return;
-        }
         lyricsSheetOpen = true;
         $('lyricsSheet').classList.add('open');
         $('lyricsSheet').setAttribute('aria-hidden', 'false');
@@ -1443,7 +1437,7 @@
 
       // Забираем текст заранее — при наведении/прелоаде/буферизации следующего трека.
       function prefetchLyrics(track) {
-        if (!track || !track.url || !state.isVip) return;
+        if (!track || !track.url) return;
         if (lyricsPrefetch[track.url] || lyricsConfirmed[track.url]) return;
         const promise = makeLyricsRequest(track, false);
         lyricsPrefetch[track.url] = promise;
@@ -1461,8 +1455,7 @@
         inlineLyricsFor = track.url || '';
 
         loadLyricShift();
-        setInlineLyricsMessage(state.isVip ? 'Загружаю текст песни…' : 'Текст песни доступен с VIP', state.isVip);
-        if (!state.isVip) return;
+        setInlineLyricsMessage('Загружаю текст песни…');
 
         // 1) Подтверждённый текст — мгновенно.
         if (lyricsConfirmed[track.url]) {
@@ -2169,12 +2162,10 @@
         return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
       }
 
-      // ТЕКСТ ПЕСНИ (VIP) — предпросмотр без запуска трека
+      // Полный текст песни доступен всем пользователям.
       async function openLyrics(track) {
-        const previewOnly = !state.isVip;
         $('lyricsTitle').textContent = `Текст песни · ${track.title || 'Без названия'}`;
-        $('lyricsBody').textContent = previewOnly ? 'Загружаю превью…' : 'Ищу текст песни в базе...';
-        $('lyricsVipBtn').hidden = !previewOnly;
+        $('lyricsBody').textContent = 'Ищу текст песни в базе…';
         $('lyricsModal').classList.add('open');
         try {
           const query = new URLSearchParams({
@@ -2182,41 +2173,14 @@
             duration: track.duration != null ? String(track.duration) : '',
             url: track.url || '', t: String(Date.now())
           });
-          if (previewOnly) query.set('preview', '1');
           const res = await api(`/api/lyrics?${query.toString()}`);
           const body = $('lyricsBody');
           body.replaceChildren();
-          if (previewOnly) {
-            const note = document.createElement('div');
-            note.className = 'lyrics-preview-note';
-            note.textContent = 'Превью: первые две строки. Полный текст и синхронизация доступны с VIP.';
-            const lines = document.createElement('div');
-            lines.className = 'lyrics-preview-lines';
-            String(res.plain || '').split(/\r?\n/).filter(Boolean).slice(0, 2).forEach(text => {
-              const row = document.createElement('div');
-              row.className = 'lyrics-preview-line';
-              row.textContent = text;
-              lines.append(row);
-            });
-            if (!lines.childElementCount) {
-              const empty = document.createElement('div');
-              empty.className = 'lyrics-preview-note';
-              empty.textContent = 'Превью для этой композиции не найдено.';
-              lines.append(empty);
-            }
-            const blurred = document.createElement('div');
-            blurred.className = 'lyrics-preview-blur';
-            blurred.setAttribute('aria-hidden', 'true');
-            for (let i = 0; i < 3; i++) blurred.append(document.createElement('span'));
-            body.append(note, lines);
-            if (res.has_more !== false) body.append(blurred);
-            $('lyricsVipBtn').hidden = false;
-          } else {
           const synced = parseLrcTimestamps(String(res.synced_lyrics || ''));
           if (synced.length > 0) {
             const note = document.createElement('div');
             note.style.cssText = 'margin-bottom:8px;color:var(--muted);font-size:11px;';
-            note.textContent = '⏱ С метками времени — включи трек и нажми на текст в плеере для синхронизации.';
+            note.textContent = '⏱ Текст с метками времени.';
             body.append(note);
             synced.forEach(item => {
               const row = document.createElement('div');
@@ -2227,22 +2191,14 @@
               body.append(row);
             });
           } else {
-            const note = document.createElement('div');
-            note.style.cssText = 'margin-bottom:8px;color:var(--muted);font-size:11px;';
-            note.textContent = 'Без синхронизации';
             const plain = document.createElement('div');
-            plain.textContent = res.plain || res.lyrics || 'Текст для этого трека не найден.';
-            body.append(note, plain);
-          }
+            plain.textContent = res.plain || res.lyrics || 'Текст для этой песни не найден.';
+            body.append(plain);
           }
         } catch (e) {
           $('lyricsBody').textContent = e.message;
         }
       }
-      $('lyricsVipBtn').onclick = () => {
-        $('lyricsModal').classList.remove('open');
-        showScreen('vip');
-      };
       $('closeLyricsBtn').onclick = () => $('lyricsModal').classList.remove('open');
       $('lyricsModal').addEventListener('click', e => { if (e.target === $('lyricsModal')) $('lyricsModal').classList.remove('open'); });
 
@@ -2348,8 +2304,7 @@
         lyricsBtn.className = 'track-action';
         lyricsBtn.textContent = '📜 Текст';
         lyricsBtn.addEventListener('click', () => {
-          // Если играет именно этот трек — открываем синхронный текст в полном режиме,
-          // иначе показываем предпросмотр текста из карточки.
+          // Текст доступен всем; для текущего трека открываем встроенный синхронный режим.
           if (state.nowPlaying && state.nowPlaying.url === track.url) openLyricsSheet();
           else openLyrics(track);
         });
