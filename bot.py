@@ -545,6 +545,10 @@ def _clean_lyrics_text(value):
   promo = r"official(?:\s+(?:music\s+)?(?:video|audio|visualizer))?|lyrics?(?:\s+video)?|audio|video|hd|4k|hq|full\s+album"
   value = re.sub(rf"(?i)\s*[\[(](?:{promo})[^\])]*[\])]", " ", value)
   value = re.sub(rf"(?i)\s*[-–—|·]?\s*(?:{promo})\s*$", "", value)
+  # Treat common speed/effect labels as version metadata when searching lyrics.
+  version_tags = r"(?:super|ultra|very)\s*slowed|slowed(?:\s*(?:(?:\+|&|and)\s*)?reverb)?|(?:sped|speed)[\s-]*up|nightcore|daycore|bass\s*boosted|8d(?:\s*audio)?"
+  value = re.sub(rf"(?i)\s*[\[(]\s*(?:{version_tags})\s*[\])]", " ", value)
+  value = re.sub(rf"(?i)\b(?:{version_tags})\b", " ", value)
   value = re.sub(r"(?i)\b(?:prod\.?|produced\s+by)\s+.*$", "", value)
   value = re.sub(r"(?i)\s+(?:ft\.?|feat\.?|featuring)\s+.+$", "", value)
   # Эмодзи/символьные глифы и невидимые ZWJ/вариационные селекторы.
@@ -712,6 +716,27 @@ def _duration_close(candidate_duration, target_duration, tolerance=None):
   limit = 3.0 if tolerance is None else float(tolerance)
   return abs(candidate - target) <= limit
 
+def _duration_compatible_for_variant(item, target_duration, title, artist=""):
+  """Allow a canonical lyric record for a speed-shifted copy, but only on a strong title/artist match."""
+  if not isinstance(item, dict):
+    return False
+  if _duration_close(item.get("duration"), target_duration, 3.0):
+    return True
+  try:
+    candidate_duration = float(item.get("duration"))
+    target = float(target_duration)
+  except (TypeError, ValueError):
+    return False
+  if candidate_duration <= 0 or target <= 0:
+    return False
+  ratio = candidate_duration / target
+  if not 0.55 <= ratio <= 1.8:
+    return False
+  expected_artist, expected_title = split_artist_title(title, artist)
+  title_score = _text_match_ratio(expected_title, str(item.get("trackName") or ""))
+  artist_score = _text_match_ratio(expected_artist, str(item.get("artistName") or "")) if expected_artist else 1.0
+  return title_score >= 0.88 and artist_score >= 0.72
+
 def _lrclib_content_score(item):
   synced = str(item.get("syncedLyrics") or "").strip()
   if synced:
@@ -827,7 +852,8 @@ def _lrclib_item_by_id(record_id):
 def _lrclib_search_detailed(title, artist, duration=None):
   candidates, target_duration = _lrclib_find_candidates(title, artist, duration)
   if target_duration > 0:
-    candidates = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+    candidates = [item for item in candidates
+                  if _duration_compatible_for_variant(item, target_duration, title, artist)]
   if not candidates:
     return None, None, None
   chosen = candidates[0]
@@ -4585,17 +4611,33 @@ def _schedule_soundcloud_lyrics(track_url, cache_key):
       event.set()
   threading.Thread(target=worker, daemon=True).start()
 
-def handle_miniapp_lyrics_align(handler, query_params):
-  """Авто-выравнивание текста по аудио (faster-whisper).
+def _lyrics_speed_metadata(title, actual_duration, reference_duration):
+  title = str(title or "").casefold()
+  mode = "normal"
+  if re.search(r"\b(?:(?:(?:super|ultra|very)\s*)?slowed|daycore|slow\s*(?:\+|and)?\s*reverb|замедлен\w*)\b", title):
+    mode = "slowed"
+  elif re.search(r"\b(?:(?:sped|speed)[\s-]*up|nightcore|accelerated|ускорен\w*)\b", title):
+    mode = "accelerated"
+  factor = None
+  try:
+    actual = float(actual_duration)
+    reference = float(reference_duration)
+    if actual > 0 and reference > 0:
+      ratio = actual / reference
+      factor = round(reference / actual, 3)
+      if mode == "normal" and ratio <= 0.94:
+        mode = "accelerated"
+      elif mode == "normal" and ratio >= 1.06:
+        mode = "slowed"
+  except (TypeError, ValueError):
+    pass
+  return mode, factor
 
-  GET /api/lyrics/align?title=..&artist=..&url=..[&text=..]
-  Возвращает реальные метки строк, найденные по звучанию.
-  """
+def handle_miniapp_lyrics_align(handler, query_params):
+  """Выравнивает текст по фактическому аудио; таймкоды учитывают speed-версии."""
   user = validate_miniapp_request(handler)
   if not user:
     return api_json(handler, 401, {"error": "Открой приложение через Telegram."})
-  if not is_user_vip(user["id"]):
-    return api_json(handler, 403, {"error": "👑 Авто-выравнивание текста по голосу доступно только с VIP."})
   if lyrics_aligner is None or not lyrics_aligner.is_available():
     return api_json(handler, 503, {
       "error": "Авто-выравнивание не установлено на сервере.",
@@ -4603,9 +4645,16 @@ def handle_miniapp_lyrics_align(handler, query_params):
     })
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
-  track_url = str((query_params.get("url") or [""])[0])[:1000]
+  raw_url = str((query_params.get("url") or [""])[0])[:1000]
   text = str((query_params.get("text") or [""])[0])[:12000]
   duration = str((query_params.get("duration") or [""])[0])[:20]
+  reference_duration = str((query_params.get("reference_duration") or [""])[0])[:20]
+  safe_track = normalize_miniapp_track({
+    "url": raw_url, "title": title, "uploader": artist, "duration": duration,
+  })
+  if not safe_track:
+    return api_json(handler, 400, {"error": "Ссылка на аудио не поддерживается для синхронизации."})
+  track_url = safe_track["url"]
 
   # Текст: либо переданный клиентом, либо достаём из базы.
   lyric_source = "client"
@@ -4615,16 +4664,18 @@ def handle_miniapp_lyrics_align(handler, query_params):
     text = plain or _lrc_to_plain_text(synced) or ""
   if not text.strip():
     return api_json(handler, 404, {"error": "Нет текста для выравнивания."})
-  if not (track_url.startswith("https://") or track_url.startswith("/")):
-    return api_json(handler, 400, {"error": "Нужна корректная ссылка на трек."})
-
   try:
     result = lyrics_aligner.run_alignment(track_url, text, duration)
   except Exception as e:
     print(f"Ошибка авто-выравнивания: {e!r}")
-    return api_json(handler, 502, {"error": "Не удалось распознать аудио."})
+    return api_json(handler, 502, {"error": "Не удалось сопоставить текст с аудио."})
   if not result:
     return api_json(handler, 200, {"aligned": False, "reason": "low_confidence"})
+  speed_mode, tempo_factor = _lyrics_speed_metadata(title, duration, reference_duration)
+  try:
+    reference_duration_value = float(reference_duration) if reference_duration else None
+  except (TypeError, ValueError):
+    reference_duration_value = None
   api_json(handler, 200, {
     "aligned": True,
     "lines": result["lines"],
@@ -4633,6 +4684,9 @@ def handle_miniapp_lyrics_align(handler, query_params):
     "total_lines": result["total_lines"],
     "source": result["source"],
     "lyrics_source": lyric_source,
+    "speed_mode": speed_mode,
+    "tempo_factor": tempo_factor,
+    "reference_duration": reference_duration_value,
   })
 
 
@@ -4696,7 +4750,8 @@ def handle_miniapp_lyrics(handler, query_params):
       else:
         candidates, target_duration = _lrclib_find_candidates(title, artist, ref_duration)
         if target_duration > 0:
-          candidates = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+          candidates = [item for item in candidates
+                        if _duration_compatible_for_variant(item, target_duration, title, artist)]
         allowed_ids = {str(item.get("id")) for item in candidates if item.get("id") is not None}
       if selected_id not in allowed_ids:
         return api_json(handler, 404, {"error": "Эта версия текста больше не доступна."})
@@ -4711,11 +4766,13 @@ def handle_miniapp_lyrics(handler, query_params):
       candidates, target_duration = _lrclib_find_candidates(title, artist, ref_duration)
       accepted = candidates
       if target_duration > 0:
-        accepted = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+        accepted = [item for item in candidates
+                    if _duration_compatible_for_variant(item, target_duration, title, artist)]
       selected = accepted[0] if accepted else None
-      # Не предлагаем вручную версии, которые заведомо не соответствуют аудио.
+      # Предлагаем либо точную длительность, либо подходящий по названию и исполнителю speed-variant.
       if target_duration > 0:
-        candidates = [item for item in candidates if _duration_close(item.get("duration"), target_duration, 3.0)]
+        candidates = [item for item in candidates
+                      if _duration_compatible_for_variant(item, target_duration, title, artist)]
 
     if selected_id and base_payload:
       alternatives = [dict(item) for item in base_payload.get("alternatives", []) if isinstance(item, dict)]
