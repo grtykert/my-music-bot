@@ -3,11 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#171613">
+  <meta name="theme-color" content="#10131d">
   <title>Музыка</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;700;800&family=Onest:wght@400;500;600;700;800&display=swap&subset=cyrillic" rel="stylesheet">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -111,7 +108,7 @@
     .subtitle { margin:0; color:var(--muted); font-size:14px; line-height:1.5; }
 
     .hero { position:relative; overflow:hidden; margin:22px 0 24px; padding:21px; border:1px solid #a38cff30; border-radius:25px; background:linear-gradient(125deg,#28224b 0%,#252d50 54%,#1b3445 100%); box-shadow:0 18px 38px #00000020; }
-    .hero::after { content:""; position:absolute; right:14px; top:-24px; color:#ffffff12; font-size:150px; font-weight:900; transform:rotate(13deg); pointer-events:none; }
+    .hero::after { content:"♫"; position:absolute; right:14px; top:-24px; color:#ffffff12; font-size:150px; font-weight:900; transform:rotate(13deg); pointer-events:none; }
     .hero-label { position:relative; z-index:1; color:#d8d0ff; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; }
     .hero h2 { position:relative; z-index:1; margin:10px 0 7px; max-width:280px; font-size:23px; line-height:1.15; letter-spacing:-.5px; color:#fff; }
     .hero p { position:relative; z-index:1; margin:0; max-width:275px; color:#d2d4ed; font-size:13px; line-height:1.45; }
@@ -269,7 +266,7 @@
     .lyrics-sheet-meta { flex:1; min-width:0; }
     .lyrics-sheet-title { display:block; font-size:15px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .lyrics-sheet-artist { display:block; margin-top:2px; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .lyrics-sheet-close { flex:0 0 auto; width:44px; height:44px; border:1px solid var(--line); border-radius:50%; background:transparent; color:var(--text); font-size:17px; line-height:1; cursor:pointer; }
+    .lyrics-sheet-close { flex:0 0 auto; width:34px; height:34px; border:1px solid var(--line); border-radius:50%; background:transparent; color:var(--text); font-size:17px; line-height:1; cursor:pointer; }
     .lyrics-sheet-body { flex:1; min-height:0; overflow-y:auto; padding:16px 4px; scroll-behavior:smooth; -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 13%,#000 85%,transparent 100%); mask-image:linear-gradient(180deg,transparent 0,#000 13%,#000 85%,transparent 100%); }
     .lyrics-sheet-body .full-lyric-line { display:block; width:100%; margin:0; padding:7px 10px; border-radius:10px; color:var(--muted); opacity:.55; font-size:14px; line-height:1.45; font-weight:600; text-align:center; cursor:pointer; user-select:none; transition:color .2s ease,opacity .2s ease,transform .2s ease,font-size .2s ease; }
     .lyrics-sheet-body .full-lyric-line:active { background:color-mix(in srgb,var(--text) 7%,transparent); }
@@ -291,7 +288,7 @@
     .sync-chip.voice { color:#8ecbff; border-color:#8ecbff66; }
     .sync-chip.busy { opacity:.65; pointer-events:none; }
     .sync-shift { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:999px; }
-    .sync-shift button { width:auto; min-width:46px; height:44px; padding:0 7px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:11px; font-weight:800; cursor:pointer; }
+    .sync-shift button { width:auto; min-width:46px; height:26px; padding:0 7px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:11px; font-weight:800; cursor:pointer; }
     .sync-shift button:active { background:var(--accent-grad); color:white; }
     .sync-shift .shift-value { min-width:52px; padding:0 2px; border:0; background:transparent; text-align:center; font-size:10.5px; font-weight:800; color:var(--muted); cursor:pointer; }
     .sync-shift #lyricShiftReset { min-width:70px; }
@@ -400,321 +397,22 @@
     input[type="range"].player-seek::-moz-range-thumb { width:8px; height:8px; border:1px solid #fff; box-shadow:0 0 0 1px #9a7bff,0 0 8px rgba(103,205,231,.55); }
     @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(94px,.78fr) minmax(0,1.22fr); gap:8px; } .player-cover-wrap { flex-basis:54px; width:54px; height:54px; } }
 
-
-    /* PRODUCT REDESIGN — тёплая графитовая музыкальная система */
-    :root {
-      color-scheme: dark;
-      --bg: #171613;
-      --panel: #211f1b;
-      --panel-2: #292720;
-      --text: #f3f0e8;
-      --muted: #aaa69b;
-      --line: rgba(243,240,232,.12);
-      --accent: #d5a65d;
-      --accent-text: #171613;
-      --accent-grad: var(--accent);
-      --glow: transparent;
-      --purple: var(--accent);
-      --cyan: #99a98a;
-      --gold: #d5a65d;
-      --danger: #df8274;
-      --radius: 18px;
-      --radius-sm: 12px;
-      --space-1: 6px;
-      --space-2: 10px;
-      --space-3: 16px;
-      --space-4: 22px;
-      --shadow-soft: 0 8px 24px rgba(0,0,0,.16);
-      --font-body: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      --font-display: 'Geologica', 'Onest', -apple-system, sans-serif;
-    }
-    body.theme-cyberpunk { --bg:#171513; --panel:#211f1b; --panel-2:#29241f; --text:#f4eee7; --muted:#b5a39a; --line:rgba(244,238,231,.13); --accent:#d58162; --accent-text:#171513; --accent-grad:var(--accent); --glow:transparent; }
-    body.theme-gold { --bg:#17140f; --panel:#211c14; --panel-2:#2c2519; --text:#f6efdf; --muted:#b9a98a; --line:rgba(246,239,223,.14); --accent:#d8b36b; --accent-text:#1d180e; --accent-grad:var(--accent); --glow:transparent; }
-    body.theme-glass { color-scheme:light; --bg:#e9e4da; --panel:#f5f1e9; --panel-2:#ded8cc; --text:#292721; --muted:#706c62; --line:rgba(41,39,33,.14); --accent:#8c6740; --accent-text:#fffaf0; --accent-grad:var(--accent); --glow:transparent; }
-    body.theme-oled { --bg:#050505; --panel:#11110f; --panel-2:#1b1a17; --text:#f4f2ed; --muted:#a5a29a; --line:rgba(255,255,255,.13); --accent:#d5a65d; --accent-text:#111; --accent-grad:var(--accent); --glow:transparent; }
-    html, body { width:100%; max-width:100%; min-height:100%; overflow-x:hidden; background:var(--bg) !important; }
-    html { background:var(--telegram-native-bg,var(--bg)) !important; }
-    body, body.theme-cyberpunk, body.theme-gold, body.theme-glass, body.theme-oled {
-      color:var(--text); background:var(--bg) !important; font-family:var(--font-body); -webkit-font-smoothing:antialiased;
-      padding:0 0 calc(104px + env(safe-area-inset-bottom)); transition:background-color .24s ease,color .24s ease;
-    }
-    body.has-player { padding-bottom:calc(104px + env(safe-area-inset-bottom)); }
-    button, input { font-family:var(--font-body); }
-    button { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; box-shadow:none !important; }
-    button:hover { box-shadow:none !important; }
-    .app { width:min(100%,480px); max-width:480px; min-width:0; margin:0 auto; padding:14px 18px 24px; }
-    .topline { min-height:36px; margin:0 0 20px; }
-    .topline-label { color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.12em; }
-    .top-actions { gap:8px; }
-    .vip-pill { min-height:38px; padding:8px 14px; border:1px solid color-mix(in srgb,var(--accent) 45%,transparent) !important; border-radius:999px; background:color-mix(in srgb,var(--accent) 15%,var(--bg)); color:var(--accent); font-size:12px; font-weight:700; box-shadow:none !important; }
-    .vip-pill.inactive { background:transparent; color:var(--muted); border-color:var(--line) !important; }
-    .screen { animation:appear .22s ease both; }
-    .screen.active { min-height:calc(100dvh - 130px); }
-    h1,h2,h3,.setting-title,.track-info strong { font-family:var(--font-display); }
-    h1 { margin:0 0 6px; font-size:25px; line-height:1.2; letter-spacing:-.035em; font-weight:650; }
-    .subtitle { margin:0; color:var(--muted); font-size:13px; line-height:1.5; }
-    .page-head { display:flex; align-items:center; gap:12px; margin:4px 0 22px; }
-    .page-head h1 { font-size:23px; }
-    .page-head .subtitle { margin-top:4px; }
-    .eyebrow { display:none; }
-    .home-searchbox { display:flex; align-items:center; gap:10px; min-height:54px; margin:0; padding:0 12px 0 16px; border:1px solid var(--line); border-radius:16px; background:var(--panel); }
-    .search-symbol { width:20px; height:20px; flex:none; color:var(--muted); }
-    .search-symbol svg,.search-btn svg,.text-button svg,.primary-btn svg,.genre-symbol svg,.genre-icon svg,.nav-icon svg,.empty-icon svg,.vip-feature-icon svg,.theme-check,.theme-lock,.info-box svg,.back-button svg { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .searchbox input { padding:10px 0; color:var(--text); font-size:15px; }
-    .searchbox input::placeholder { color:var(--muted); opacity:.8; }
-    .search-btn { display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px; border-radius:12px; background:transparent; color:var(--accent); }
-    .search-btn svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-    .search-tabs { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin:10px 0 23px; padding:4px; border:1px solid var(--line); border-radius:13px; background:var(--panel); }
-    .search-tab { min-height:44px; padding:8px 12px; border:0 !important; border-radius:10px; background:transparent; color:var(--muted); font-size:13px; font-weight:600; }
-    .search-tab.active { background:var(--panel-2); color:var(--text); box-shadow:inset 0 0 0 1px var(--line) !important; }
-    .home-section-heading { display:flex; align-items:center; justify-content:space-between; margin:0 1px 12px; }
-    .home-section-heading h2,.list-section-title { margin:0; font-size:16px; font-weight:650; }
-    .text-button { display:inline-flex; align-items:center; gap:3px; min-height:40px; padding:6px 0 6px 8px; border:0 !important; background:transparent; color:var(--muted); font-size:12px; }
-    .text-button svg { width:15px; height:15px; }
-    .genre-chips { display:flex; gap:9px; overflow-x:auto; margin:0 -18px 22px; padding:0 18px 3px; scrollbar-width:none; }
-    .genre-chips::-webkit-scrollbar { display:none; }
-    .genre-chip { display:flex; align-items:center; gap:8px; flex:0 0 auto; min-height:48px; padding:6px 13px 6px 7px; border:1px solid var(--line) !important; border-radius:999px; background:var(--panel); font-size:12px; font-weight:600; }
-    .genre-symbol { display:grid; place-items:center; width:34px; height:34px; padding:8px; border-radius:50%; color:var(--accent); background:color-mix(in srgb,var(--accent) 13%,var(--panel)); }
-    .genre-symbol svg { stroke-width:1.8; }
-    .genre-symbol.coral,.genre-icon.coral { color:#cd8068; background:rgba(205,128,104,.14); }
-    .genre-symbol.olive,.genre-icon.olive { color:#a4a879; background:rgba(164,168,121,.14); }
-    .genre-symbol.gold,.genre-icon.gold { color:#d1ad69; background:rgba(209,173,105,.14); }
-    .genre-symbol.blue,.genre-icon.blue { color:#8caaa8; background:rgba(140,170,168,.14); }
-    .genre-symbol.plum,.genre-icon.plum { color:#b58eaa; background:rgba(181,142,170,.14); }
-    .genre-symbol.slate,.genre-icon.slate { color:#a6a39b; background:rgba(166,163,155,.14); }
-    .continue-heading { margin-top:1px; }
-    .recent-heading { margin-top:2px; }
-    .recent-empty { padding:11px 1px 18px; color:var(--muted); font-size:12px; }
-    .recent-list { margin:0 0 20px; }
-    .playlist-tracks .track-card { min-height:64px; }
-    .playlist-tracks .track-cover-wrap { flex-basis:46px; width:46px; height:46px; }
-    .continue-card { display:flex; align-items:center; min-height:64px; margin:0 0 22px; padding:11px 13px; border:1px solid var(--line); border-radius:15px; background:var(--panel); color:var(--muted); font-size:12px; }
-    .continue-card.has-track { gap:12px; color:var(--text); cursor:pointer; }
-    .continue-cover { width:42px; height:42px; flex:none; border-radius:10px; object-fit:cover; background:var(--panel-2); }
-    .continue-copy { flex:1; min-width:0; }
-    .continue-copy strong,.continue-copy small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .continue-copy strong { font-size:13px; }
-    .continue-copy small { margin-top:3px; color:var(--muted); font-size:11px; }
-    .continue-play { width:34px; height:34px; border-radius:50%; background:var(--accent) !important; color:var(--accent-text); }
-    .continue-play svg { width:16px; height:16px; fill:currentColor; stroke:none; }
-    #searchResults .list-section-title { margin:18px 1px 10px; font-size:15px; }
-    .track-list { display:grid; gap:0; margin:10px 0 20px; }
-    .track-card { display:flex; align-items:center; gap:11px; min-height:72px; padding:8px 0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; cursor:pointer; }
-    .track-card:last-child { border-bottom:0; }
-    .track-main-row { flex:1; min-width:0; gap:11px; }
-    .track-cover-wrap { flex:0 0 56px; width:56px; height:56px; border-radius:10px; background:var(--panel-2); color:var(--muted); font-size:0; }
-    .track-cover-wrap > svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .track-cover-wrap::after { content:none; }
-    .track-cover { z-index:1; }
-    .track-info strong { color:var(--text); font-size:13px; font-weight:600; letter-spacing:-.01em; }
-    .track-info small { margin-top:4px; color:var(--muted); font-size:11px; }
-    .track-actions { flex:none; gap:4px; margin:0; padding:0; border:0; }
-    .track-action { display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:0; border:0 !important; border-radius:50%; background:transparent; color:var(--muted); font-size:0; }
-    .track-action svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .track-action.saved { color:#db8a79; border:0 !important; }
-    .track-action.saved svg { fill:currentColor; }
-    .track-action.more-action { color:var(--muted); }
-    .active-track .track-info strong { color:var(--accent); }
-    .playing-indicator { width:14px; height:15px; display:inline-flex; align-items:flex-end; gap:2px; margin-right:3px; }
-    .playing-indicator i { width:3px; border-radius:3px; background:var(--accent); animation:equalize .85s ease-in-out infinite alternate; }
-    .playing-indicator i:nth-child(1) { height:6px; }
-    .playing-indicator i:nth-child(2) { height:13px; animation-delay:.18s; }
-    .playing-indicator i:nth-child(3) { height:9px; animation-delay:.34s; }
-    @keyframes equalize { to { height:4px; } }
-    .loading { padding:22px 10px; text-align:left; color:var(--muted); font-size:13px; }
-    .track-skeleton { display:flex; align-items:center; gap:11px; height:72px; border-bottom:1px solid var(--line); }
-    .skeleton-cover,.skeleton-line { background:linear-gradient(90deg,var(--panel) 20%,var(--panel-2) 50%,var(--panel) 80%); background-size:200% 100%; animation:skeleton 1.2s linear infinite; }
-    .skeleton-cover { width:56px; height:56px; border-radius:10px; }
-    .skeleton-copy { display:grid; gap:9px; flex:1; }
-    .skeleton-line { height:10px; width:68%; border-radius:6px; }
-    .skeleton-line.short { width:42%; }
-    @keyframes skeleton { to { background-position:-200% 0; } }
-    .page-head { margin:3px 1px 20px; }
-    .genre-page-head { align-items:center; }
-    .back-button { display:grid; place-items:center; flex:none; width:44px; height:44px; border:1px solid var(--line) !important; border-radius:50%; background:var(--panel); color:var(--text); }
-    .back-button svg { width:20px; height:20px; }
-    .genre-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
-    .genre { min-height:72px; gap:10px; padding:10px; border:1px solid var(--line) !important; border-radius:14px; background:var(--panel); }
-    .genre-icon { display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px; border-radius:12px; font-size:0; }
-    .genre-icon svg { width:21px; height:21px; }
-    .genre strong { font-size:12px; }
-    .genre small { font-size:10px; }
-    .empty { padding:28px 20px; border:1px dashed var(--line); border-radius:16px; background:transparent; }
-    .empty-icon { width:50px; height:50px; margin-bottom:12px; border-radius:50%; background:color-mix(in srgb,var(--accent) 12%,var(--panel)); color:var(--accent); font-size:0; }
-    .empty-icon svg { width:23px; height:23px; }
-    .empty strong { font-size:14px; }
-    .empty p { font-size:12px; }
-    .primary-btn { min-height:48px; border-radius:14px; background:var(--accent) !important; color:var(--accent-text); font-size:13px; font-weight:700; box-shadow:none !important; }
-    .primary-btn svg { width:18px; height:18px; }
-    .settings-card { margin:0 0 12px; padding:16px; border:1px solid var(--line); border-radius:16px; background:var(--panel); }
-    .setting-title { font-size:14px; font-weight:650; }
-    .setting-description { color:var(--muted); font-size:11px; }
-    .value-badge { background:color-mix(in srgb,var(--accent) 14%,var(--panel)); color:var(--accent); }
-    input[type="range"] { height:5px; background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--progress),color-mix(in srgb,var(--text) 16%,transparent) var(--progress),color-mix(in srgb,var(--text) 16%,transparent) 100%); }
-    input[type="range"]::-webkit-slider-thumb { width:22px; height:22px; border:4px solid var(--bg); background:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-    input[type="range"]::-moz-range-thumb { width:14px; height:14px; border:4px solid var(--bg); background:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-    .info-box { background:color-mix(in srgb,var(--accent) 10%,var(--panel)); color:var(--muted); }
-    .info-box span { display:block; flex:0 0 18px; width:18px; height:18px; color:var(--accent); font-size:0; }
-    .theme-selector { grid-template-columns:1fr 1fr; gap:8px; }
-    .theme-btn { position:relative; display:grid; grid-template-columns:1fr auto; gap:9px 6px; min-height:96px; padding:10px; border:1px solid var(--line) !important; border-radius:13px; background:var(--panel-2); color:var(--text); font-size:11px; }
-    .theme-btn.active { border-color:var(--accent) !important; outline:1px solid var(--accent); }
-    .theme-btn.locked { opacity:.72; }
-    .theme-preview { display:flex; align-items:center; gap:5px; grid-column:1 / -1; height:39px; padding:7px; border:1px solid rgba(255,255,255,.1); border-radius:8px; background:#171613; }
-    .theme-preview i { display:block; width:16px; height:16px; border-radius:50%; background:#d5a65d; }
-    .theme-preview i:nth-child(2) { background:#f3f0e8; }
-    .theme-preview i:nth-child(3) { background:#aaa69b; }
-    .cyber-preview { background:#171513; } .cyber-preview i:first-child { background:#d58162; }
-    .gold-preview { background:#17140f; } .gold-preview i:first-child { background:#d8b36b; }
-    .glass-preview { background:#e9e4da; } .glass-preview i:first-child { background:#8c6740; } .glass-preview i:nth-child(2) { background:#292721; }
-    .oled-preview { background:#050505; } .oled-preview i:nth-child(2) { background:#f4f2ed; }
-    .theme-name { align-self:center; text-align:left; }
-    .theme-check,.theme-lock { display:none; width:16px; height:16px; color:var(--accent); }
-    .theme-btn.active .theme-check { display:block; }
-    .theme-btn.locked .theme-lock { display:block; color:var(--muted); }
-    .custom-color-row { align-items:flex-start; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
-    .custom-swatches { display:flex; flex-wrap:wrap; gap:8px; margin-top:11px; }
-    .custom-swatches button { width:30px; height:30px; min-width:30px; min-height:30px; border:2px solid var(--panel) !important; border-radius:50%; background:var(--swatch) !important; box-shadow:0 0 0 1px var(--line) !important; }
-    .custom-swatches button.active { outline:2px solid var(--text); outline-offset:2px; }
-    .custom-color-control input[type="color"] { width:42px; height:40px; border-radius:50%; }
-    .custom-color-reset { min-height:44px; border-radius:10px; }
-    .vip-banner { padding:19px; border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line)); border-radius:18px; background:var(--panel); box-shadow:none; }
-    .vip-banner h2 { margin:0 0 6px; color:var(--text); font-size:19px; }
-    .vip-features { gap:12px; margin:18px 0; }
-    .vip-features li { gap:11px; font-size:12px; }
-    .vip-feature-icon { display:grid; place-items:center; flex:0 0 34px !important; width:34px; height:34px; padding:8px; border-radius:50%; background:color-mix(in srgb,var(--accent) 13%,var(--panel)); color:var(--accent); }
-    .vip-plan-card { position:relative; min-height:116px; padding:15px 10px; border:1px solid var(--line) !important; border-radius:14px; background:var(--panel-2); text-align:center; }
-    .vip-plan-card:focus,.vip-plan-card:hover { border-color:var(--accent) !important; }
-    .vip-plan-card strong { margin:3px 0 5px; font-size:13px; }
-    .vip-plan-card .price { display:flex; align-items:center; justify-content:center; gap:5px; color:var(--accent); font-size:19px; }
-    .vip-plan-card .price svg { width:17px; height:17px; fill:currentColor; stroke:none; }
-    .vip-plan-card small { color:var(--muted); font-size:10px; }
-    .plan-buy-cta { display:flex; justify-content:center; align-items:center; gap:5px; width:100%; min-height:44px; margin-top:10px; border:0 !important; border-radius:10px; background:var(--accent) !important; color:var(--accent-text); font-size:11px; font-weight:700; }
-    .plan-buy-cta svg { width:14px; height:14px; fill:currentColor; stroke:none; }
-    .vip-plan-card { padding-bottom:12px; }
-    .vip-plan-card#buyVipMonth { border-color:color-mix(in srgb,var(--accent) 52%,var(--line)) !important; }
-    .plan-badge { display:inline-flex; padding:4px 7px; border-radius:999px; background:color-mix(in srgb,var(--accent) 16%,var(--panel)); color:var(--accent); font-size:9px; font-weight:700; }
-    #vipStatusText { color:var(--accent) !important; font-size:12px; }
-    .bottom-nav { z-index:20; min-height:74px; padding:5px 10px calc(7px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:color-mix(in srgb,var(--bg) 96%,transparent); backdrop-filter:blur(12px); }
-    .nav-inner { display:grid; grid-template-columns:repeat(5,1fr); width:min(100%,480px); gap:0; }
-    .nav-item { min-height:57px; gap:3px; padding:5px 1px; border-radius:0; color:var(--muted); font-size:9px; }
-    .nav-item .nav-icon { display:grid; place-items:center; width:24px; height:24px; font-size:0; }
-    .nav-icon svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .nav-item.active { background:transparent; color:var(--accent); font-weight:700; }
-    .nav-item.active .nav-icon svg { fill:color-mix(in srgb,var(--accent) 18%,transparent); stroke-width:2; }
-    .vip-nav-icon { position:relative; }
-    .vip-nav-icon::after { content:''; position:absolute; top:1px; right:0; width:5px; height:5px; border-radius:50%; background:#d6b66c; }
-    .toast { bottom:calc(88px + env(safe-area-inset-bottom)); border-radius:12px; background:var(--panel-2); box-shadow:var(--shadow-soft); }
-    .player-dock { position:fixed !important; z-index:19; left:50% !important; bottom:calc(81px + env(safe-area-inset-bottom)) !important; width:min(calc(100% - 20px),460px) !important; margin:0 !important; padding:10px 12px !important; border:1px solid var(--line) !important; border-radius:15px !important; background:var(--panel) !important; box-shadow:0 8px 24px rgba(0,0,0,.28) !important; transform:translateX(-50%) !important; backdrop-filter:blur(14px); }
-    .player-dock[hidden] { display:none !important; }
-    .player-visual-row { display:flex; align-items:center; min-height:44px; gap:10px; }
-    .player-head { flex:1; min-width:0; flex-direction:row; align-items:center; gap:10px; text-align:left; }
-    .player-cover-wrap { flex:0 0 42px !important; width:42px !important; height:42px !important; border-radius:9px !important; align-self:auto; background:var(--panel-2); font-size:0; }
-    .player-cover-wrap > span { display:none; }
-    .player-cover { z-index:1; }
-    .player-meta { min-width:0; text-align:left; }
-    .player-track-title { overflow:hidden; white-space:nowrap; font-size:12px; line-height:1.2; font-weight:650; }
-    .player-track-artist { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:10px; }
-    .player-status,.player-head-actions,.player-lyrics { display:none !important; }
-    .player-main { flex:0 0 auto; width:45px; margin:0; gap:0; }
-    .player-toggle { width:42px !important; height:42px !important; flex-basis:42px !important; display:grid; place-items:center; border:0 !important; border-radius:50%; background:var(--player-accent,var(--accent)) !important; color:var(--player-accent-text,var(--accent-text)); font-size:0; }
-    .player-toggle svg { width:18px; height:18px; fill:currentColor; stroke:none; }
-    .player-progress { position:absolute; left:12px; right:12px; bottom:0; height:3px; }
-    .player-seek { position:absolute; inset:0; height:3px; pointer-events:none; }
-    .player-seek::-webkit-slider-thumb { width:0 !important; height:0 !important; border:0 !important; box-shadow:none !important; }
-    .player-seek::-moz-range-thumb { width:0 !important; height:0 !important; border:0 !important; box-shadow:none !important; }
-    .player-times { display:none; }
-    .player-expand-hit { position:absolute; inset:0 54px 6px 0; z-index:2; border:0; background:transparent; }
-    .player-dock.expanded { inset:0 !important; z-index:85; display:flex !important; flex-direction:column; justify-content:center; width:100% !important; max-width:none !important; height:100dvh; padding:calc(20px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)) !important; border:0 !important; border-radius:0 !important; transform:none !important; background:var(--bg) !important; }
-    .player-dock.expanded .player-visual-row { display:flex; flex-direction:column; justify-content:center; flex:1; gap:22px; }
-    .player-dock.expanded .player-head { flex:none; flex-direction:column; align-items:center; text-align:center; }
-    .player-dock.expanded .player-cover-wrap { flex:none; width:min(74vw,340px) !important; height:min(74vw,340px) !important; border-radius:18px !important; }
-    .player-dock.expanded .player-meta { width:100%; text-align:center; }
-    .player-dock.expanded .player-track-title { display:block; white-space:normal; font-size:21px; }
-    .player-dock.expanded .player-track-artist { display:block; margin-top:6px; font-size:14px; }
-    .player-dock.expanded .player-status { display:block !important; }
-    .player-dock.expanded .player-lyrics { display:flex !important; min-height:62px; width:100%; text-align:center; font-size:14px; }
-    .player-dock.expanded .player-lyrics .lyric-line.active { color:var(--player-accent,var(--accent)); }
-    .player-dock.expanded .player-head-actions { display:flex !important; position:absolute; top:calc(12px + env(safe-area-inset-top)); left:14px; right:14px; justify-content:flex-end; }
-    .player-dock.expanded .player-step-btn { display:none; }
-    .player-queue-btn { display:none; }
-    .player-dock.expanded .player-queue-btn { display:grid; place-items:center; width:44px; height:44px; margin-right:auto; border:0 !important; border-radius:50%; background:transparent; color:var(--text); }
-    .player-queue-btn svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
-    .player-dock.expanded .player-close { display:grid; place-items:center; order:0; }
-    .player-close svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .player-dock.expanded.lyrics-view-active .player-cover-wrap { display:none; }
-    .player-dock.expanded.lyrics-view-active .player-lyrics { min-height:38vh; justify-content:center; font-size:17px; line-height:1.6; }
-    .player-dock.expanded .player-main { display:grid; grid-template-columns:44px 1fr; align-items:center; gap:14px; width:100%; margin:10px 0 20px; }
-    .player-dock.expanded .player-progress { position:static; height:auto; }
-    .player-dock.expanded .player-seek { position:static; height:5px; pointer-events:auto; }
-    .player-dock.expanded .player-seek::-webkit-slider-thumb { width:15px !important; height:15px !important; border:3px solid var(--bg) !important; background:var(--accent); box-shadow:0 0 0 1px var(--accent) !important; }
-    .player-dock.expanded .player-seek::-moz-range-thumb { width:11px !important; height:11px !important; border:3px solid var(--bg) !important; background:var(--accent); box-shadow:0 0 0 1px var(--accent) !important; }
-    .player-dock.expanded .player-times { display:flex; color:var(--muted); }
-    .player-dock.expanded .player-toggle { display:none; }
-    .player-expanded-controls { display:none; }
-    .player-dock.expanded .player-expanded-controls { display:flex; justify-content:center; align-items:center; gap:18px; padding-bottom:18px; }
-    .player-expanded-controls button { display:grid; place-items:center; width:48px; height:48px; border:0 !important; border-radius:50%; background:transparent; color:var(--text); }
-    .player-expanded-controls button svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .player-expanded-controls button.primary-control { width:62px; height:62px; background:var(--player-accent,var(--accent)) !important; color:var(--player-accent-text,var(--accent-text)); }
-    .player-expanded-controls button.primary-control svg { fill:currentColor; stroke:none; }
-    .player-mode-switch { display:none; }
-    .player-dock.expanded .player-mode-switch { display:flex; align-self:center; margin:0 auto 12px; padding:4px; border:1px solid var(--line); border-radius:999px; background:var(--panel); }
-    .player-mode-switch button { min-height:38px; padding:8px 16px; border:0 !important; border-radius:999px; background:transparent; color:var(--muted); font-size:12px; }
-    .player-mode-switch button.active { background:var(--panel-2); color:var(--text); }
-    .modal-backdrop { z-index:92; background:rgba(10,9,7,.62); backdrop-filter:blur(6px); }
-    .action-sheet-backdrop { z-index:95; }
-    .lyrics-sheet { z-index:96; }
-    .modal-card { border:1px solid var(--line); border-radius:18px; background:var(--panel); box-shadow:var(--shadow-soft); }
-    .modal-card h3 { font-family:var(--font-display); font-size:17px; }
-    .lyrics-box { background:var(--panel-2); }
-    .lyrics-sheet { background:var(--bg); backdrop-filter:none; }
-    .lyrics-sheet-body .full-lyric-line.active { color:var(--accent); text-shadow:none; }
-    .lyrics-sheet-body .full-lyric-line.active .active-word { color:var(--accent); text-shadow:none; }
-    .sync-chip.exact,.sync-chip.voice { color:var(--accent); border-color:color-mix(in srgb,var(--accent) 50%,transparent); }
-    .sync-chip.approx { color:#caa76b; }
-    .sync-shift button:active { background:var(--accent); color:var(--accent-text); }
-    .lyrics-alt-list { background:var(--panel); }
-    .effect-btn { min-height:54px; border:1px solid var(--line) !important; border-radius:12px; background:var(--panel-2); }
-    .playlist-item { border:1px solid var(--line); border-radius:14px; background:var(--panel); }
-    .playlist-track { padding:6px 0; border-top:1px solid var(--line); }
-    .delete-btn { min-width:44px; min-height:44px; border-radius:50%; background:transparent; color:var(--danger); font-size:20px; }
-    .genre-open-btn { display:none; }
-    @media (min-width:560px) { .app { padding-top:20px; } .genre-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-    @media (max-width:380px) { .app { padding-left:14px; padding-right:14px; } .genre-chips { margin-left:-14px; margin-right:-14px; padding-left:14px; padding-right:14px; } }
-    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; } }
-
-
-    .action-sheet-backdrop { position:fixed; z-index:75; inset:0; display:none; align-items:flex-end; justify-content:center; background:rgba(8,7,5,.52); backdrop-filter:blur(5px); }
-    .action-sheet-backdrop.open { display:flex; }
-    .action-sheet { width:min(100%,480px); padding:10px 18px calc(18px + env(safe-area-inset-bottom)); border:1px solid var(--line); border-bottom:0; border-radius:22px 22px 0 0; background:var(--panel); animation:sheet-in .24s ease both; }
-    @keyframes sheet-in { from { transform:translateY(25px); opacity:.6; } to { transform:none; opacity:1; } }
-    .sheet-grabber { width:34px; height:4px; margin:0 auto 15px; border-radius:5px; background:var(--muted); opacity:.45; }
-    .action-sheet-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
-    .action-sheet-head h3 { margin:0; font-size:16px; }
-    .action-sheet-head p { margin:4px 0 0; overflow:hidden; color:var(--muted); font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
-    .action-sheet-head button { display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--line) !important; border-radius:50%; background:transparent; }
-    .action-sheet-head svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
-    .action-sheet-actions { display:grid; gap:3px; }
-    .sheet-action { display:flex; align-items:center; gap:13px; width:100%; min-height:50px; padding:8px 5px; border:0 !important; border-bottom:1px solid var(--line) !important; border-radius:0; background:transparent; text-align:left; font-size:13px; }
-    .sheet-action:last-child { border-bottom:0 !important; }
-    .sheet-action svg { width:20px; height:20px; flex:none; fill:none; stroke:var(--accent); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-    .player-dock:not(.expanded) .player-head { cursor:pointer; }
-
   </style>
 </head>
 <body>
   <main class="app">
     <header class="topline">
-      <span class="topline-label">ТВОЯ МУЗЫКА</span>
+      <div class="brand"><span class="brand-mark">♫</span><span>МУЗЫКА</span></div>
       <div class="top-actions">
-        <button class="vip-pill inactive" id="vipHeaderPill" type="button">VIP</button>
+        <div class="avatar" aria-label="Профиль" id="profileBtn">♪</div>
       </div>
     </header>
 
     <section class="player-dock" id="playerDock" hidden aria-label="Музыкальный плеер">
         <div class="player-visual-row">
-          <div class="player-head" id="playerHead">
+          <div class="player-head">
             <div class="player-cover-wrap" id="playerCoverWrap" aria-label="Обложка трека">
-              <span class="music-fallback"></span>
+              <span>♫</span>
               <img class="player-cover" id="playerCover" alt="" hidden>
             </div>
             <div class="player-meta">
@@ -723,120 +421,92 @@
               <span class="player-status" id="playerStatus">Готов к воспроизведению</span>
             </div>
             <div class="player-head-actions">
-              <button class="player-step-btn" id="playerPrev" type="button" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24"><path d="m19 20-9-8 9-8v16ZM5 19V5"/></svg></button>
-              <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24"><path d="m5 4 9 8-9 8V4Zm14 1v14"/></svg></button>
-              <button class="player-queue-btn" id="playerQueue" type="button" aria-label="Очередь"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9"/></svg></button>
-              <button class="player-close" id="closePlayer" type="button" aria-label="Свернуть плеер"><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
+              <button class="player-step-btn" id="playerPrev" type="button" aria-label="Предыдущий трек">⏮</button>
+              <button class="player-step-btn" id="playerNext" type="button" aria-label="Следующий трек">⏭</button>
+              <button class="player-close" id="closePlayer" type="button" aria-label="Закрыть плеер">×</button>
             </div>
           </div>
           <div class="player-lyrics" id="inlineLyrics" aria-live="polite" aria-label="Текст песни"></div>
         </div>
         <div class="player-main">
-          <button class="player-toggle" id="playerToggle" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></svg></button>
+          <button class="player-toggle" id="playerToggle" type="button" aria-label="Воспроизвести">▶</button>
           <div class="player-progress">
             <input class="player-seek" id="playerSeek" type="range" min="0" max="1000" value="0" disabled aria-label="Перемотка">
             <div class="player-times"><span id="playerCurrentTime">0:00</span><span id="playerDuration">0:00</span></div>
           </div>
-        </div>
-        <div class="player-mode-switch" role="group" aria-label="Вид плеера">
-          <button type="button" class="active" id="playerModeCover">Обложка</button>
-          <button type="button" id="playerModeLyrics">Текст</button>
-        </div>
-        <div class="player-expanded-controls">
-          <button id="expandedPrev" type="button" aria-label="Предыдущий трек"><svg viewBox="0 0 24 24"><path d="m19 20-9-8 9-8v16ZM5 19V5"/></svg></button>
-          <button id="repeatToggle" type="button" aria-label="Повтор"><svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg></button>
-          <button id="expandedPlay" class="primary-control" type="button" aria-label="Воспроизвести"><svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></svg></button>
-          <button id="expandedNext" type="button" aria-label="Следующий трек"><svg viewBox="0 0 24 24"><path d="m5 4 9 8-9 8V4Zm14 1v14"/></svg></button>
-          <button id="shuffleToggle" type="button" aria-label="Перемешать"><svg viewBox="0 0 24 24"><path d="m18 14 4 4-4 4M18 2l4 4-4 4M2 18h2a6 6 0 0 0 4.2-1.8L17.8 6.2A6 6 0 0 1 22 4M2 6h2a6 6 0 0 1 4.2 1.8l1.2 1.2M14 14l3.8 3.8A6 6 0 0 0 22 20"/></svg></button>
         </div>
         <audio id="audioPlayer" preload="auto"></audio>
       </section>
     <!-- ГЛАВНАЯ: только поиск музыки и отдельный переход к жанрам -->
     <section class="screen active" id="screen-home">
       <form class="searchbox home-searchbox" id="searchForm">
-        <span class="search-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></span>
-        <input id="searchInput" type="search" placeholder="Трек или исполнитель" autocomplete="off" aria-label="Поиск музыки">
-        <button class="search-btn" type="submit" aria-label="Найти"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+        <input id="searchInput" type="search" placeholder="Найти музыку" autocomplete="off" aria-label="Поиск музыки">
+        <button class="search-btn" type="submit" aria-label="Найти">⌕</button>
       </form>
-      <div class="search-tabs" aria-label="Тип поиска">
-        <button type="button" class="search-tab active" id="tabModeTrack">Треки</button>
-        <button type="button" class="search-tab" id="tabModeAuthor">Авторы</button>
-      </div>
-      <div class="home-section-heading"><h2>Жанры</h2><button class="text-button" id="openGenres" type="button">Все жанры <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button></div>
-      <div class="genre-chips">
-        <button class="genre-chip" data-genre="Поп"><span class="genre-symbol coral"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>Поп</button>
-        <button class="genre-chip" data-genre="Рок"><span class="genre-symbol olive"><svg viewBox="0 0 24 24"><path d="m9 18 6-6M7 21l-4-4 5-5 4 4-5 5ZM14 10l5-5M16 3l5 5"/></svg></span>Рок</button>
-        <button class="genre-chip" data-genre="Хип-хоп"><span class="genre-symbol gold"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h12M4 17h8"/></svg></span>Хип-хоп</button>
-        <button class="genre-chip" data-genre="Электроника"><span class="genre-symbol blue"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z"/></svg></span>Электроника</button>
-        <button class="genre-chip" data-genre="Джаз"><span class="genre-symbol plum"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>Джаз</button>
-        <button class="genre-chip" data-genre="Phonk"><span class="genre-symbol slate"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>Phonk</button>
-      </div>
-      <div class="home-section-heading continue-heading"><h2>Продолжить</h2></div>
-      <div id="continueListening" class="continue-card"></div>
-      <div class="home-section-heading recent-heading"><h2>Недавно слушал</h2></div>
-      <div class="track-list recent-list" id="recentTracksList"></div>
-      <div id="recentTracksEmpty" class="recent-empty">Пока нет истории прослушивания.</div>
+      <button class="primary-btn genre-open-btn" id="openGenres" type="button"><span>♫</span> Жанры</button>
       <div id="searchResults" aria-live="polite"></div>
+      <div class="search-tabs" aria-label="Тип поиска">
+        <button type="button" class="search-tab active" id="tabModeTrack">🎵 По трекам</button>
+        <button type="button" class="search-tab" id="tabModeAuthor">👤 По авторам</button>
+      </div>
       <h2 class="visually-hidden" id="searchHeroTitle">Какой трек включим?</h2>
       <p class="visually-hidden" id="searchHeroDesc">Введи название песни или исполнителя.</p>
     </section>
 
     <!-- ЖАНРЫ -->
     <section class="screen" id="screen-genres">
-      <div class="page-head genre-page-head"><button class="back-button" id="genresBack" type="button" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><div><h1>Жанры</h1><p class="subtitle">Выбери настроение</p></div></div>
       <div class="genre-grid">
-        <button class="genre" data-genre="Поп"><span class="genre-icon coral"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span><strong>Поп</strong><small>Хиты и новинки</small></span></button>
-        <button class="genre" data-genre="Рок"><span class="genre-icon olive"><svg viewBox="0 0 24 24"><path d="m9 18 6-6M7 21l-4-4 5-5 4 4-5 5ZM14 10l5-5M16 3l5 5"/></svg></span><span><strong>Рок</strong><small>Громче и мощнее</small></span></button>
-        <button class="genre" data-genre="Хип-хоп"><span class="genre-icon gold"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h12M4 17h8"/></svg></span><span><strong>Хип-хоп</strong><small>Ритм и бас</small></span></button>
-        <button class="genre" data-genre="Электроника"><span class="genre-icon blue"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z"/></svg></span><span><strong>Электроника</strong><small>Для движения</small></span></button>
-        <button class="genre" data-genre="Джаз"><span class="genre-icon plum"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span><strong>Джаз</strong><small>Спокойный звук</small></span></button>
-        <button class="genre" data-genre="Phonk"><span class="genre-icon slate"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><span><strong>Phonk</strong><small>Плотный звук</small></span></button>
+        <button class="genre" data-genre="Поп"><span class="genre-icon" style="--tint:#ff7e9a20">🎤</span><span><strong>Поп</strong><small>Хиты и новинки</small></span></button>
+        <button class="genre" data-genre="Рок"><span class="genre-icon" style="--tint:#ff9c5920">🎸</span><span><strong>Рок</strong><small>Громче и мощнее</small></span></button>
+        <button class="genre" data-genre="Хип-хоп"><span class="genre-icon" style="--tint:#9b7bff22">🎧</span><span><strong>Хип-хоп</strong><small>Ритм и бас</small></span></button>
+        <button class="genre" data-genre="Электроника"><span class="genre-icon" style="--tint:#58d5e822">⚡</span><span><strong>Электроника</strong><small>Для движения</small></span></button>
+        <button class="genre" data-genre="Джаз"><span class="genre-icon" style="--tint:#e6bd5d22">🎷</span><span><strong>Джаз</strong><small>Спокойный вайб</small></span></button>
+        <button class="genre" data-genre="Phonk"><span class="genre-icon" style="--tint:#ff6b7b22">🏁</span><span><strong>Phonk</strong><small>Плотный звук</small></span></button>
       </div>
     </section>
 
     <!-- ИЗБРАННОЕ -->
     <section class="screen" id="screen-favorites">
-      <div class="page-head"><h1>Избранное</h1><p class="subtitle">Треки, которые хочется переслушать.</p></div>
+      <div class="page-head"><div class="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h1>Избранное ❤️</h1><p class="subtitle">Треки, которые захочется включить ещё раз.</p></div>
       <div class="track-list" id="favoritesList"></div>
-      <div class="empty" id="favoritesEmpty"><div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M20.8 8.8c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10a4.8 4.8 0 0 1 8.8-2.4 4.8 4.8 0 0 1 8.8 2.4Z"/></svg></div><strong>Пока здесь пусто</strong><p>Нажимай сердечко у найденных треков — они сохранятся в твоём аккаунте Telegram.</p></div>
+      <div class="empty" id="favoritesEmpty"><div class="empty-icon">♡</div><strong>Пока здесь пусто</strong><p>Нажимай ❤️ у найденных треков — они сохранятся в твоём аккаунте Telegram.</p></div>
     </section>
 
     <!-- ПЛЕЙЛИСТЫ -->
     <section class="screen" id="screen-playlists">
-      <div class="page-head"><h1>Плейлисты</h1><p class="subtitle">Твои подборки музыки.</p></div>
-      <button class="primary-btn" id="createPlaylist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Создать плейлист</button>
+      <div class="page-head"><div class="eyebrow">СОБИРАЙ ПО-СВОЕМУ</div><h1>Плейлисты</h1><p class="subtitle">Создавай подборки под любое настроение.</p></div>
+      <button class="primary-btn" id="createPlaylist">＋ Создать плейлист</button>
       <div class="playlist-list" id="playlistList"></div>
-      <div class="empty" id="playlistEmpty" style="margin-top:14px"><div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><strong>Создай свою первую подборку</strong><p>Добавляй найденные треки в подборки через меню действий.</p></div>
+      <div class="empty" id="playlistEmpty" style="margin-top:14px"><div class="empty-icon">♫</div><strong>Создай свою первую подборку</strong><p>Добавляй найденные треки в подборки через кнопку «＋ В плейлист».</p></div>
     </section>
 
     <!-- VIP ЭКРАН -->
     <section class="screen" id="screen-vip">
-      <div class="page-head"><h1>VIP-доступ</h1><p class="subtitle">Больше музыки и возможностей.</p></div>
+      <div class="page-head"><div class="eyebrow">ПРЕМИУМ ДОСТУП</div><h1>Подписка VIP 👑</h1><p class="subtitle">Все возможности без ограничений.</p></div>
       <div class="vip-banner">
-        <h2>Музыка без ограничений</h2>
-        <p class="subtitle" style="color:var(--text);">Все возможности в одной подписке.</p>
+        <h2>👑 Премиум VIP Статус</h2>
+        <p class="subtitle" style="color:var(--text);">Прокачай свой музыкальный опыт на максимум!</p>
 
         <ul class="vip-features">
-          <li><span class="vip-feature-icon"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z"/></svg></span><div><strong>Без обязательной подписки</strong> на группу, пока VIP активен</div></li>
-          <li><span class="vip-feature-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-7"/></svg></span><div><strong>Лимит до 50 треков</strong> в поиске за один раз</div></li>
-          <li><span class="vip-feature-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><div><strong>Тексты песен</strong> в приложении и боте</div></li>
-          <li><span class="vip-feature-icon"><svg viewBox="0 0 24 24"><path d="M4 12h3l3-7 4 14 3-7h3"/></svg></span><div><strong>Bass Boost, 8D, Slowed и Nightcore</strong> при скачивании</div></li>
-          <li><span class="vip-feature-icon"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg></span><div><strong>Пять тем</strong> и собственный цвет акцента</div></li>
+          <li><span>🚀</span><div><strong>Без обязательной подписки</strong> на группу, пока VIP активен</div></li>
+          <li><span>📈</span><div><strong>Лимит до 50 треков</strong> в поиске за один раз</div></li>
+          <li><span>📜</span><div><strong>Тексты песен</strong> прямо в приложении и в боте</div></li>
+          <li><span>🎚</span><div><strong>Bass Boost, 8D, Slowed & Nightcore</strong> при скачивании</div></li>
+          <li><span>🎨</span><div><strong>Эксклюзивные VIP-темы</strong> оформления интерфейса</div></li>
         </ul>
 
         <div id="vipStatusText" style="margin:10px 0; font-weight:800; color:#fbbf24;"></div>
 
         <div class="vip-plans">
           <div class="vip-plan-card" id="buyVipWeek" role="button" tabindex="0">
-            <strong>1 неделя</strong>
-            <div class="price">50 <svg viewBox="0 0 24 24"><path d="m12 2 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5-4.8-4.6 6.6-.9L12 2Z"/></svg></div>
-            <small>Оплата Telegram Stars</small><button type="button" class="plan-buy-cta">Купить за 50 <svg viewBox="0 0 24 24"><path d="m12 2 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5-4.8-4.6 6.6-.9L12 2Z"/></svg></button>
+            <strong>1 Неделя</strong>
+            <div class="price">50 ⭐</div>
+            <small>Telegram Stars</small>
           </div>
           <div class="vip-plan-card" id="buyVipMonth" role="button" tabindex="0">
-            <span class="plan-badge">Лучший выбор · −25%</span>
-            <strong>1 месяц</strong>
-            <div class="price">150 <svg viewBox="0 0 24 24"><path d="m12 2 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5-4.8-4.6 6.6-.9L12 2Z"/></svg></div>
-            <small>Оплата Telegram Stars</small><button type="button" class="plan-buy-cta">Купить за 150 <svg viewBox="0 0 24 24"><path d="m12 2 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5-4.8-4.6 6.6-.9L12 2Z"/></svg></button>
+            <strong>1 Месяц</strong>
+            <div class="price">150 ⭐</div>
+            <small>Выгода 25%</small>
           </div>
         </div>
         <p class="subtitle" style="margin-top:12px; font-size:12px;">Покупка продлевает уже активную подписку.</p>
@@ -845,7 +515,7 @@
 
     <!-- НАСТРОЙКИ -->
     <section class="screen" id="screen-settings">
-      <div class="page-head"><h1>Настройки</h1><p class="subtitle">Поиск и оформление приложения.</p></div>
+      <div class="page-head"><div class="eyebrow">ПОД ТЕБЯ</div><h1>Настройки</h1><p class="subtitle">Настрой выдачу и стиль плеера так, как тебе удобно.</p></div>
       <div class="settings-card">
         <div class="setting-row">
           <div><div class="setting-title">Треков на странице</div><div class="setting-description" id="sliderNote">Сколько результатов показывать за один раз.</div></div>
@@ -855,31 +525,23 @@
           <input type="range" id="tracksRange" min="5" max="25" value="10" step="5" aria-label="Количество треков на странице">
           <div class="range-labels" id="rangeLabels"><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span></div>
         </div>
-        <div class="info-box"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><div>Для обычных пользователей доступно до 25 треков. С VIP-подпиской шкала расширяется до 50 треков!</div></div>
+        <div class="info-box"><span>ⓘ</span><div>Для обычных пользователей доступно до 25 треков. С VIP-подпиской шкала расширяется до 50 треков!</div></div>
       </div>
 
       <div class="settings-card">
-        <div class="setting-title">Оформление</div>
+        <div class="setting-title">🎨 Оформление (Темы интерфейса)</div>
         <div class="setting-description">VIP-темы доступны только подписчикам.</div>
         <div class="theme-selector">
-          <button class="theme-btn active" data-theme="default" type="button"><span class="theme-preview default-preview"><i></i><i></i><i></i></span><span class="theme-name">Тёплый графит</span><svg class="theme-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
-          <button class="theme-btn" data-theme="cyberpunk" type="button"><span class="theme-preview cyber-preview"><i></i><i></i><i></i></span><span class="theme-name">Контраст</span><svg class="theme-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><svg class="theme-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
-          <button class="theme-btn" data-theme="gold" type="button"><span class="theme-preview gold-preview"><i></i><i></i><i></i></span><span class="theme-name">Тёплое золото</span><svg class="theme-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><svg class="theme-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
-          <button class="theme-btn" data-theme="glass" type="button"><span class="theme-preview glass-preview"><i></i><i></i><i></i></span><span class="theme-name">Светлая</span><svg class="theme-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><svg class="theme-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
-          <button class="theme-btn" data-theme="oled" type="button"><span class="theme-preview oled-preview"><i></i><i></i><i></i></span><span class="theme-name">Чёрная</span><svg class="theme-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><svg class="theme-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button>
+          <button class="theme-btn active" data-theme="default" type="button">Стандартная</button>
+          <button class="theme-btn" data-theme="cyberpunk" type="button">⚡ Cyberpunk (VIP)</button>
+          <button class="theme-btn" data-theme="gold" type="button">👑 Gold (VIP)</button>
+          <button class="theme-btn" data-theme="glass" type="button">🪞 Glass (VIP)</button>
+          <button class="theme-btn" data-theme="oled" type="button">🖤 OLED Black (VIP)</button>
         </div>
         <div class="custom-color-row" id="customColorSection">
           <div>
-            <div class="setting-title">Свой цвет</div>
+            <div class="setting-title">🌈 Свой цвет приложения (VIP)</div>
             <div class="setting-description" id="customColorNote">Выбери акцентный цвет кнопок и элементов интерфейса.</div>
-            <div class="custom-swatches" role="group" aria-label="Готовые цвета">
-              <button type="button" data-color="#d5a65d" aria-label="Янтарный" style="--swatch:#d5a65d"></button>
-              <button type="button" data-color="#cd8068" aria-label="Терракотовый" style="--swatch:#cd8068"></button>
-              <button type="button" data-color="#a4a879" aria-label="Оливковый" style="--swatch:#a4a879"></button>
-              <button type="button" data-color="#8caaa8" aria-label="Шалфейный" style="--swatch:#8caaa8"></button>
-              <button type="button" data-color="#b58eaa" aria-label="Сливовый" style="--swatch:#b58eaa"></button>
-              <button type="button" data-color="#d8d2c4" aria-label="Светлый" style="--swatch:#d8d2c4"></button>
-            </div>
           </div>
           <div class="custom-color-control">
             <input type="color" id="customAccentColor" value="#8b5cf6" aria-label="Выбрать цвет приложения">
@@ -895,11 +557,11 @@
   <!-- НАВИГАЦИЯ -->
   <nav class="bottom-nav" aria-label="Основная навигация">
     <div class="nav-inner">
-      <button class="nav-item active" data-screen="home"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z"/></svg></span><span>Главная</span></button>
-      <button class="nav-item" data-screen="favorites"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M20.8 8.8c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10a4.8 4.8 0 0 1 8.8-2.4 4.8 4.8 0 0 1 8.8 2.4Z"/></svg></span><span>Избранное</span></button>
-      <button class="nav-item" data-screen="playlists"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><span>Плейлисты</span></button>
-      <button class="nav-item" data-screen="vip"><span class="nav-icon vip-nav-icon"><svg viewBox="0 0 24 24"><path d="m3 8 4 3 5-7 5 7 4-3-2 12H5L3 8Z"/><path d="M5 20h14"/></svg></span><span>VIP</span></button>
-      <button class="nav-item" data-screen="settings"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z"/></svg></span><span>Настройки</span></button>
+      <button class="nav-item active" data-screen="home"><span class="nav-icon">⌂</span><span>Главная</span></button>
+      <button class="nav-item" data-screen="favorites"><span class="nav-icon">♡</span><span>Избранное</span></button>
+      <button class="nav-item" data-screen="playlists"><span class="nav-icon">▤</span><span>Плейлисты</span></button>
+      <button class="nav-item" data-screen="vip"><span class="nav-icon">👑</span><span>VIP</span></button>
+      <button class="nav-item" data-screen="settings"><span class="nav-icon">⚙</span><span>Настройки</span></button>
     </div>
   </nav>
 
@@ -918,7 +580,7 @@
   <!-- МОДАЛЬНОЕ ОКНО ТЕКСТА ПЕСНИ (LYRICS) -->
   <div class="modal-backdrop" id="lyricsModal">
     <div class="modal-card">
-      <h3 id="lyricsTitle" style="margin:0;">Текст песни</h3>
+      <h3 id="lyricsTitle" style="margin:0;">📜 Текст песни</h3>
       <div class="lyrics-box" id="lyricsBody">Загрузка слов песни...</div>
       <button class="primary-btn" style="margin-top:12px;" id="lyricsVipBtn" type="button" hidden>Открыть с VIP</button>
       <button class="primary-btn" style="margin-top:10px;" id="closeLyricsBtn" type="button">Закрыть</button>
@@ -928,12 +590,12 @@
   <!-- ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА ПЕСНИ С СИНХРОНИЗАЦИЕЙ -->
   <div class="lyrics-sheet" id="lyricsSheet" aria-hidden="true">
     <div class="lyrics-sheet-head">
-      <button class="lyrics-sheet-close" id="lyricsSheetClose" type="button" aria-label="Закрыть текст песни"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <button class="lyrics-sheet-close" id="lyricsSheetClose" type="button" aria-label="Закрыть текст песни">×</button>
       <div class="lyrics-sheet-meta">
         <span class="lyrics-sheet-title" id="lyricsSheetTitle">Текст песни</span>
         <span class="lyrics-sheet-artist" id="lyricsSheetArtist"></span>
       </div>
-      <button class="lyrics-sheet-close" id="lyricsSheetSync" type="button" aria-label="Включить или выключить автопрокрутку" title="Автопрокрутка"><svg viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg></button>
+      <button class="lyrics-sheet-close" id="lyricsSheetSync" type="button" aria-label="Включить или выключить автопрокрутку" title="Автопрокрутка">🎯</button>
     </div>
     <div class="lyrics-sheet-body" id="lyricsSheetBody">
       <div class="lyrics-sheet-status" id="lyricsSheetStatus">Загрузка…</div>
@@ -954,24 +616,17 @@
   <!-- МОДАЛЬНОЕ ОКНО СКАЧИВАНИЯ С АУДИОЭФФЕКТАМИ (FFMPEG) -->
   <div class="modal-backdrop" id="effectModal">
     <div class="modal-card">
-      <h3 style="margin:0 0 8px;">Выбери аудио-эффект</h3>
+      <h3 style="margin:0 0 8px;">🎚 Выбери аудио-эффект</h3>
       <p class="subtitle" style="margin-bottom:14px;">(Премиум эквалайзер доступен с VIP)</p>
-      <button class="effect-btn" data-fx="none" type="button"><strong>Обычный звук</strong><br><small>Оригинальное качество</small></button>
-      <button class="effect-btn" data-fx="bassboost" type="button"><strong>Bass Boost (VIP)</strong><br><small>Мощное усиление низких частот</small></button>
-      <button class="effect-btn" data-fx="8d" type="button"><strong>8D Audio (VIP)</strong><br><small>Объёмный вращающийся звук для наушников</small></button>
-      <button class="effect-btn" data-fx="slowed" type="button"><strong>Slowed &amp; Reverb (VIP)</strong><br><small>Замедленный атмосферный вайб</small></button>
-      <button class="effect-btn" data-fx="nightcore" type="button"><strong>Nightcore (VIP)</strong><br><small>Ускоренный динамичный бит и ритм</small></button>
+      <button class="effect-btn" data-fx="none" type="button"><strong>🔊 Обычный звук</strong><br><small>Оригинальное качество</small></button>
+      <button class="effect-btn" data-fx="bassboost" type="button"><strong>🔉 Bass Boost (VIP)</strong><br><small>Мощное усиление низких частот</small></button>
+      <button class="effect-btn" data-fx="8d" type="button"><strong>🎧 8D Audio (VIP)</strong><br><small>Объёмный вращающийся звук для наушников</small></button>
+      <button class="effect-btn" data-fx="slowed" type="button"><strong>🐢 Slowed & Reverb (VIP)</strong><br><small>Замедленный атмосферный вайб</small></button>
+      <button class="effect-btn" data-fx="nightcore" type="button"><strong>⚡ Nightcore (VIP)</strong><br><small>Ускоренный динамичный бит и ритм</small></button>
       <button class="primary-btn" style="margin-top:10px; background:rgba(255,255,255,0.08); box-shadow:none;" id="closeEffectBtn" type="button">Отмена</button>
     </div>
   </div>
 
-  <div class="action-sheet-backdrop" id="trackMenuSheet" aria-hidden="true">
-    <div class="action-sheet" role="dialog" aria-modal="true" aria-labelledby="trackMenuTitle">
-      <div class="sheet-grabber"></div>
-      <div class="action-sheet-head"><div><h3 id="trackMenuTitle">Действия с треком</h3><p id="trackMenuSubtitle"></p></div><button id="trackMenuClose" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-      <div id="trackMenuActions" class="action-sheet-actions"></div>
-    </div>
-  </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -980,37 +635,16 @@
       if (tg) {
         tg.ready();
         tg.expand();
-        try { tg.setHeaderColor('#171613'); tg.setBackgroundColor('#171613'); } catch (_) {}
+        try { tg.setHeaderColor('secondary_bg_color'); } catch (_) {}
       }
       const $ = (id) => document.getElementById(id);
-      const iconMarkup = {
-        music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-        heart: '<path d="M20.8 8.8c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10a4.8 4.8 0 0 1 8.8-2.4 4.8 4.8 0 0 1 8.8 2.4Z"/>',
-        more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-        play: '<path d="m8 5 11 7-11 7V5Z"/>', pause: '<path d="M8 5h3v14H8zM15 5h3v14h-3z"/>',
-        queue: '<path d="M4 6h16M4 12h16M4 18h9"/>',
-        list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
-        download: '<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
-        lyrics: '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',
-        next: '<path d="m5 4 9 8-9 8V4Zm14 1v14"/>',
-        back: '<path d="m19 20-9-8 9-8v16ZM5 19V5"/>',
-        repeat: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>',
-        shuffle: '<path d="m18 14 4 4-4 4M18 2l4 4-4 4M2 18h2a6 6 0 0 0 4.2-1.8L17.8 6.2A6 6 0 0 1 22 4M2 6h2a6 6 0 0 1 4.2 1.8l1.2 1.2M14 14l3.8 3.8A6 6 0 0 0 22 20"/>',
-        close: '<path d="m6 6 12 12M18 6 6 18"/>',
-        playlist: '<path d="M4 6h16M4 12h16M4 18h10"/><path d="M19 15v6m-3-3h6"/>',
-        heartAdd: '<path d="M20.8 8.8c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10a4.8 4.8 0 0 1 8.8-2.4 4.8 4.8 0 0 1 8.8 2.4Z"/><path d="M12 8v5m-2.5-2.5h5"/>'
-      };
-      function svgIcon(name, size = 20) {
-        return `<svg class="icon icon-${name}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${iconMarkup[name] || iconMarkup.music}</svg>`;
-      }
       const range = $('tracksRange');
       const countBadge = $('trackCount');
       const toast = $('toast');
       const state = {
         favorites: [], playlists: [], searchLimit: 10,
         nowPlaying: null, queueSource: null, lastSearchResults: [],
-        isVip: false, vipExpires: 0, theme: 'default', customAccent: '',
-        manualQueue: [], recentTracks: [], playlistQueues: {}, shuffle: false, repeat: false
+        isVip: false, vipExpires: 0, theme: 'default', customAccent: ''
       };
       const playerDock = $('playerDock');
       const audioPlayer = $('audioPlayer');
@@ -1032,7 +666,6 @@
       function setPlayerCover(url) {
         const image = $('playerCover');
         const fallback = $('playerCoverWrap').querySelector('span');
-        if (fallback) fallback.innerHTML = svgIcon('music', 22);
         image.hidden = true;
         image.removeAttribute('src');
         fallback.hidden = false;
@@ -1043,31 +676,6 @@
       }
 
       let playerStreamRejected = false;
-      let accentImageToken = 0;
-      function setPlayerAccentFromCover(url) {
-        const token = ++accentImageToken;
-        document.body.style.removeProperty('--player-accent');
-        document.body.style.removeProperty('--player-accent-text');
-        if (!url) return;
-        const image = new Image(); image.crossOrigin = 'anonymous'; image.decoding = 'async';
-        image.onload = () => {
-          if (token !== accentImageToken) return;
-          try {
-            const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
-            const context = canvas.getContext('2d',{willReadFrequently:true});
-            context.drawImage(image,0,0,1,1);
-            const [r0,g0,b0] = context.getImageData(0,0,1,1).data;
-            // Слегка приглушаем цвет обложки, чтобы он оставался читаемым и не давал неонового свечения.
-            let r=Math.round(r0*.72+214*.28), g=Math.round(g0*.72+166*.28), b=Math.round(b0*.72+93*.28);
-            const luminance=(.2126*r+.7152*g+.0722*b)/255;
-            if (luminance < .38) { r=Math.round(r*.72+214*.28); g=Math.round(g*.72+166*.28); b=Math.round(b*.72+93*.28); }
-            const color=`rgb(${r} ${g} ${b})`;
-            document.body.style.setProperty('--player-accent',color);
-            document.body.style.setProperty('--player-accent-text',(.2126*r+.7152*g+.0722*b)>155?'#171613':'#f7f3ea');
-          } catch (_) { /* CDN без CORS — сохраняем акцент темы */ }
-        };
-        image.src = url;
-      }
 
       function validatePlayerDuration() {
         const track = state.nowPlaying;
@@ -1089,7 +697,7 @@
         audioPlayer.pause();
         audioPlayer.removeAttribute('src');
         audioPlayer.load();
-        playerToggle.innerHTML = svgIcon('play', 19);
+        playerToggle.textContent = '▶';
         playerSeek.disabled = true;
         playerSeek.value = '0';
         playerSeek.style.setProperty('--seek-progress', '0%');
@@ -1105,9 +713,7 @@
 
       function updatePlayerControls() {
         if (playerStreamRejected) return;
-        const toggleIcon = audioPlayer.paused ? 'play' : 'pause';
-        playerToggle.innerHTML = svgIcon(toggleIcon, 19);
-        $('expandedPlay').innerHTML = svgIcon(toggleIcon, 22);
+        playerToggle.textContent = audioPlayer.paused ? '▶' : 'Ⅱ';
         playerToggle.setAttribute('aria-label', audioPlayer.paused ? 'Воспроизвести' : 'Пауза');
         const duration = Number.isFinite(audioPlayer.duration) ? audioPlayer.duration : 0;
         const current = Number.isFinite(audioPlayer.currentTime) ? audioPlayer.currentTime : 0;
@@ -1225,13 +831,13 @@
         if (!chip) return;
         chip.classList.remove('exact', 'approx', 'voice', 'busy');
         if (voiceAlignInFlight) {
-          chip.textContent = 'Идёт анализ голоса…';
+          chip.textContent = '🎤 Слушаю трек…';
           chip.classList.add('voice', 'busy');
         } else if (lyricSyncQuality === 'voice') {
-          chip.textContent = 'Синхронизировано по голосу';
+          chip.textContent = '🎤 По голосу — точно';
           chip.classList.add('voice');
         } else if (lyricSyncQuality === 'exact') {
-          chip.textContent = 'Есть метки времени';
+          chip.textContent = '✓ По меткам времени';
           chip.classList.add('exact');
         } else if (lyricSyncQuality === 'approx') {
           chip.textContent = '~ Примерная · выровнять по голосу';
@@ -1416,7 +1022,7 @@
         if (!inlineLyricLines.length) return false;
         voiceAlignInFlight = true;
         updateLyricSyncChip();
-        if (options.notifyStart) notify('Слушаю трек и выравниваю текст…');
+        if (options.notifyStart) notify('🎤 Слушаю трек, выравниваю текст…');
         try {
           const text = inlineLyricLines.join('\n');
           const query = new URLSearchParams({
@@ -1436,7 +1042,7 @@
           renderVoiceAlignedLyrics(track, data.lines, data);
           if (options.notifyStart) {
             const pct = Math.round((Number(data.matched || 0) / Math.max(1, Number(data.total_lines) || 1)) * 100);
-            notify(`Готово: текст привязан к голосу (${pct}% строк точно).`);
+            notify(`🎤 Готово: текст привязан к голосу (${pct}% строк точно).`);
           }
           return true;
         } catch (e) {
@@ -1566,8 +1172,8 @@
           const waiting = document.createElement('span');
           waiting.className = 'lyrics-placeholder';
           waiting.textContent = waitLeft >= 1.5
-            ? `Вступление · текст через ${formatClock(waitLeft)}`
-            : 'Текст начинается…';
+            ? `🎤 Вступление · текст через ${formatClock(waitLeft)}`
+            : '♪ Текст начинается…';
           box.append(waiting);
           return;
         }
@@ -1706,7 +1312,7 @@
         $('lyricSyncChip').addEventListener('click', () => {
           if (!state.nowPlaying) return;
           if (lyricSyncQuality === 'voice') {
-            notify('Текст уже привязан к исполнению.');
+            notify('🎤 Текст уже привязан к реальному исполнению.');
             return;
           }
           alignLyricsByVoice(state.nowPlaying, { notifyStart: true, force: true });
@@ -1984,68 +1590,6 @@
 
 
 
-      function rememberTrack(track) {
-        if (!track || !track.url) return;
-        state.recentTracks = [track, ...(state.recentTracks || []).filter(item => item.url !== track.url)].slice(0, 12);
-        try { localStorage.setItem('music_recent_tracks', JSON.stringify(state.recentTracks)); } catch (_) {}
-        renderContinueListening();
-        renderRecentTracks();
-      }
-
-      function renderRecentTracks() {
-        const list = $('recentTracksList'); const empty = $('recentTracksEmpty');
-        if (!list || !empty) return;
-        list.replaceChildren();
-        const tracks = (state.recentTracks || []).slice(1,6);
-        tracks.forEach(track => list.append(createTrackCard(track,'recent')));
-        empty.hidden = tracks.length > 0;
-      }
-
-      function renderContinueListening() {
-        const host = $('continueListening');
-        if (!host) return;
-        const track = state.recentTracks && state.recentTracks[0];
-        host.replaceChildren();
-        if (!track) {
-          host.textContent = 'Недавно включённые треки появятся здесь.';
-          return;
-        }
-        host.classList.add('has-track');
-        const cover = document.createElement('img');
-        cover.className = 'continue-cover';
-        cover.alt = '';
-        cover.loading = 'lazy';
-        if (track.thumbnail) cover.src = track.thumbnail;
-        const copy = document.createElement('div');
-        copy.className = 'continue-copy';
-        const title = document.createElement('strong'); title.textContent = track.title || 'Без названия';
-        const artist = document.createElement('small'); artist.textContent = track.uploader || 'Неизвестен';
-        copy.append(title, artist);
-        const play = document.createElement('button');
-        play.className = 'continue-play'; play.type = 'button'; play.setAttribute('aria-label','Продолжить');
-        play.innerHTML = svgIcon('play', 15);
-        play.addEventListener('click', event => { event.stopPropagation(); playTrack(track, 'recent'); });
-        host.append(cover, copy, play);
-        host.onclick = () => playTrack(track, 'recent');
-      }
-
-      function updateMediaSession(track) {
-        if (!('mediaSession' in navigator) || !track) return;
-        try {
-          if ('MediaMetadata' in window) navigator.mediaSession.metadata = new MediaMetadata({
-            title: track.title || 'Без названия', artist: track.uploader || 'Неизвестен', album: 'Музыка',
-            artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: '512x512', type: 'image/jpeg' }] : []
-          });
-          navigator.mediaSession.setActionHandler('play', () => audioPlayer.play().catch(() => {}));
-          navigator.mediaSession.setActionHandler('pause', () => audioPlayer.pause());
-          navigator.mediaSession.setActionHandler('previoustrack', playPrevTrack);
-          navigator.mediaSession.setActionHandler('nexttrack', playNextTrack);
-          navigator.mediaSession.setActionHandler('seekto', details => {
-            if (Number.isFinite(details.seekTime)) audioPlayer.currentTime = details.seekTime;
-          });
-        } catch (_) {}
-      }
-
       async function playTrack(track, source = null) {
         if (!track || !track.url) { notify('Не удалось открыть этот трек.'); return; }
         if (source) state.queueSource = source;
@@ -2070,14 +1614,11 @@
         }
 
         state.nowPlaying = track;
-        rememberTrack(track);
-        updateMediaSession(track);
         playerStreamRejected = false;
         $('playerTrackTitle').textContent = track.title || 'Без названия';
         $('playerTrackArtist').textContent = track.uploader || 'Неизвестен';
         $('playerStatus').textContent = 'Подключаю аудио…';
         setPlayerCover(track.thumbnail);
-        setPlayerAccentFromCover(track.thumbnail);
         loadInlineLyrics(track, { confirmDuration: Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0 });
         playerDock.hidden = false;
         document.body.classList.add('has-player');
@@ -2103,9 +1644,6 @@
       }
 
       function getCurrentQueue() {
-        if (state.queueSource === 'manual') return state.manualQueue;
-        if (state.queueSource === 'recent') return state.recentTracks;
-        if (state.queueSource && state.queueSource.startsWith('playlist:')) return state.playlistQueues[state.queueSource] || [];
         if (state.queueSource === 'favorites') return state.favorites;
         if (state.queueSource === 'search' && Array.isArray(state.lastSearchResults)) return state.lastSearchResults;
         if (state.favorites.some(item => item.url === state.nowPlaying?.url)) return state.favorites;
@@ -2114,11 +1652,6 @@
 
       function playNextTrack() {
         const queue = getCurrentQueue();
-        if (state.shuffle && queue && queue.length > 1) {
-          const choices = queue.filter(item => item.url !== state.nowPlaying?.url);
-          const randomTrack = choices[Math.floor(Math.random() * choices.length)];
-          if (randomTrack) { playTrack(randomTrack, state.queueSource || 'search'); return true; }
-        }
         if (queue && queue.length && state.nowPlaying) {
           const index = queue.findIndex(item => item.url === state.nowPlaying.url);
           if (index !== -1 && index + 1 < queue.length) {
@@ -2152,18 +1685,13 @@
         audioPlayer.removeAttribute('src');
         audioPlayer.load();
         playerDock.hidden = true;
-        document.body.classList.remove('has-player','player-expanded');
-        playerDock.classList.remove('expanded','lyrics-view-active');
+        document.body.classList.remove('has-player');
         state.nowPlaying = null;
-        accentImageToken += 1;
-        document.body.style.removeProperty('--player-accent');
-        document.body.style.removeProperty('--player-accent-text');
         inlineLyricsFor = '';
         audioMetaForUrl = '';
         setInlineLyricsMessage('');
         closeLyricsSheet();
         state.queueSource = null;
-        try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; } catch (_) {}
         playerStreamRejected = false;
       }
 
@@ -2250,7 +1778,6 @@
         renderLyricsSheet(true);
       });
       audioPlayer.addEventListener('ended', () => {
-        if (state.repeat) { audioPlayer.currentTime = 0; audioPlayer.play().catch(() => {}); return; }
         $('playerStatus').textContent = 'Трек завершён';
         updatePlayerControls();
         playNextTrack();
@@ -2267,43 +1794,7 @@
         if (!switched) notify('Это последний трек в списке.');
       });
       $('playerPrev').addEventListener('click', playPrevTrack);
-      $('expandedPrev').addEventListener('click', playPrevTrack);
-      $('expandedNext').addEventListener('click', () => { if (!playNextTrack()) notify('Это последний трек в списке.'); });
-      $('expandedPlay').addEventListener('click', () => playerToggle.click());
-      $('playerHead').addEventListener('click', event => {
-        if (event.target.closest('button')) return;
-        playerDock.classList.toggle('expanded');
-        if (playerDock.classList.contains('expanded')) document.body.classList.add('player-expanded');
-        else document.body.classList.remove('player-expanded');
-      });
-      $('closePlayer').addEventListener('click', () => {
-        if (playerDock.classList.contains('expanded')) {
-          playerDock.classList.remove('expanded','lyrics-view-active');
-          document.body.classList.remove('player-expanded');
-        } else closePlayer();
-      });
-      $('playerModeCover').addEventListener('click', () => {
-        closeLyricsSheet();
-        playerDock.classList.remove('lyrics-view-active');
-        $('playerModeCover').classList.add('active'); $('playerModeLyrics').classList.remove('active');
-      });
-      $('playerModeLyrics').addEventListener('click', () => {
-        playerDock.classList.add('lyrics-view-active');
-        $('playerModeLyrics').classList.add('active'); $('playerModeCover').classList.remove('active');
-        openLyricsSheet();
-      });
-      $('repeatToggle').addEventListener('click', () => {
-        state.repeat = !state.repeat;
-        $('repeatToggle').classList.toggle('active', state.repeat);
-        $('repeatToggle').style.color = state.repeat ? 'var(--accent)' : '';
-        notify(state.repeat ? 'Повтор трека включён.' : 'Повтор трека выключен.');
-      });
-      $('shuffleToggle').addEventListener('click', () => {
-        state.shuffle = !state.shuffle;
-        $('shuffleToggle').classList.toggle('active', state.shuffle);
-        $('shuffleToggle').style.color = state.shuffle ? 'var(--accent)' : '';
-        notify(state.shuffle ? 'Перемешивание включено.' : 'Перемешивание выключено.');
-      });
+      $('closePlayer').addEventListener('click', closePlayer);
 
       let resolveNameDialog = null;
       function askName(title, placeholder) {
@@ -2328,7 +1819,7 @@
       });
 
       function notify(message) {
-        toast.textContent = String(message || '').replace(/\p{Extended_Pictographic}/gu, '').replace(/\s{2,}/g, ' ').trim();
+        toast.textContent = message;
         toast.classList.add('show');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
@@ -2364,16 +1855,6 @@
           btn.classList.toggle('active', btn.dataset.theme === theme);
         });
         state.theme = theme;
-        syncTelegramTheme();
-      }
-
-      function syncTelegramTheme() {
-        const color = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#171613';
-        const tgBg = tg && tg.themeParams && /^#[0-9a-f]{6}$/i.test(tg.themeParams.bg_color || '')
-          ? tg.themeParams.bg_color : color;
-        document.documentElement.style.setProperty('--telegram-native-bg', tgBg);
-        if (!tg) return;
-        try { tg.setHeaderColor(color); tg.setBackgroundColor(color); } catch (_) {}
       }
 
       function applyCustomAccent(color) {
@@ -2381,24 +1862,16 @@
         const value = valid ? color : '';
         const root = document.body;
         if (value) {
-          const channels = [1,3,5].map(index => parseInt(value.slice(index,index+2),16)/255)
-            .map(channel => channel <= .04045 ? channel/12.92 : ((channel+.055)/1.055)**2.4);
-          const luminance = .2126*channels[0] + .7152*channels[1] + .0722*channels[2];
-          const darkContrast = (luminance+.05)/.05;
-          const lightContrast = 1.05/(luminance+.05);
           root.style.setProperty('--accent', value);
-          root.style.setProperty('--accent-grad', value);
-          root.style.setProperty('--accent-text', darkContrast >= lightContrast ? '#171613' : '#ffffff');
-          root.style.setProperty('--glow', 'transparent');
+          root.style.setProperty('--accent-grad', `linear-gradient(110deg, ${value}, ${value}cc)`);
+          root.style.setProperty('--glow', `${value}40`);
         } else {
           root.style.removeProperty('--accent');
           root.style.removeProperty('--accent-grad');
-          root.style.removeProperty('--accent-text');
           root.style.removeProperty('--glow');
         }
         state.customAccent = value;
-        $('customAccentColor').value = value || '#d5a65d';
-        document.querySelectorAll('.custom-swatches [data-color]').forEach(button => button.classList.toggle('active', value && button.dataset.color.toLowerCase() === value.toLowerCase()));
+        $('customAccentColor').value = value || '#8b5cf6';
       }
 
       function accentStorageKey() {
@@ -2416,25 +1889,16 @@
 
       $('customAccentColor').addEventListener('input', () => {
         if (!state.isVip) {
-          notify('Свой цвет доступен только с VIP.');
+          notify('🌈 Свой цвет доступен только с VIP.');
           return;
         }
         applyCustomAccent($('customAccentColor').value);
         try { localStorage.setItem(accentStorageKey(), state.customAccent); } catch (_) {}
       });
 
-      document.querySelectorAll('.custom-swatches [data-color]').forEach(button => {
-        button.addEventListener('click', () => {
-          if (!state.isVip) { notify('Свой цвет доступен только с VIP.'); return; }
-          applyCustomAccent(button.dataset.color);
-          document.querySelectorAll('.custom-swatches [data-color]').forEach(item => item.classList.toggle('active', item === button));
-          try { localStorage.setItem(accentStorageKey(), state.customAccent); } catch (_) {}
-          if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
-        });
-      });
       $('resetAccentColor').addEventListener('click', () => {
         if (!state.isVip) {
-          notify('Свой цвет доступен только с VIP.');
+          notify('🌈 Свой цвет доступен только с VIP.');
           return;
         }
         applyCustomAccent('');
@@ -2446,7 +1910,7 @@
         btn.addEventListener('click', async () => {
           const t = btn.dataset.theme;
           if (t !== 'default' && !state.isVip) {
-            notify('Эта тема доступна только для VIP.');
+            notify('👑 Эта тема доступна только для VIP подписчиков!');
             return;
           }
           const previous = state.theme;
@@ -2474,20 +1938,20 @@
           : 'Доступно только с VIP-подпиской.';
         if (state.isVip) {
           pill.className = 'vip-pill';
-          pill.textContent = 'VIP';
+          pill.textContent = '👑 VIP';
           range.max = "50";
           $('sliderNote').textContent = 'VIP режим активен: выдача до 50 треков!';
           $('rangeLabels').innerHTML = '<span>5</span><span>15</span><span>25</span><span>35</span><span>50</span>';
           const exp = new Date(state.vipExpires * 1000);
-          $('vipStatusText').textContent = `VIP активен до ${exp.toLocaleDateString('ru-RU')} ${exp.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+          $('vipStatusText').textContent = `✅ Твой VIP активен до ${exp.toLocaleDateString('ru-RU')} ${exp.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
         } else {
           pill.className = 'vip-pill inactive';
-          pill.textContent = 'VIP';
+          pill.textContent = '👑 VIP';
           range.max = "25";
           if (Number(range.value) > 25) range.value = "25";
           $('sliderNote').textContent = 'Обычный лимит: до 25 (до 50 с VIP).';
           $('rangeLabels').innerHTML = '<span>5</span><span>10</span><span>15</span><span>20</span><span>25</span>';
-          $('vipStatusText').textContent = 'VIP-статус не активен';
+          $('vipStatusText').textContent = '❌ У тебя пока нет активного VIP-статуса';
         }
         updateSlider();
       }
@@ -2507,7 +1971,6 @@
       }
 
       function showScreen(name) {
-        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
         document.querySelectorAll('.screen').forEach(el => el.classList.toggle('active', el.id === `screen-${name}`));
         document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.screen === name));
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2520,7 +1983,7 @@
       document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => showScreen(button.dataset.screen)));
       if ($('vipHeaderPill')) $('vipHeaderPill').addEventListener('click', () => showScreen('vip'));
       $('openGenres').addEventListener('click', () => showScreen('genres'));
-      if ($('genresBack')) $('genresBack').addEventListener('click', () => showScreen('home'));
+      $('profileBtn').addEventListener('click', () => showScreen('settings'));
 
       // ПОКУПКА VIP через Telegram Stars (счёт открывается прямо внутри Mini App)
       async function buyVip(plan, card) {
@@ -2534,15 +1997,15 @@
           tg.openInvoice(res.invoice_url, async (status) => {
             card.classList.remove('busy');
             if (status === 'paid') {
-              notify('Оплата прошла! Активирую VIP…');
+              notify('✅ Оплата прошла! Активирую VIP…');
               // сервер получает платёж чуть позже — пробуем обновить статус несколько раз
               for (let i = 0; i < 6; i++) {
                 await new Promise(r => setTimeout(r, 1500));
                 await loadAppData(true);
-                if (state.isVip) { notify('VIP активирован!'); break; }
+                if (state.isVip) { notify('👑 VIP активирован!'); break; }
               }
             } else if (status === 'failed') {
-              notify('Не удалось оплатить. Попробуй ещё раз.');
+              notify('❌ Не удалось оплатить. Попробуй ещё раз.');
             } else if (status === 'cancelled') {
               notify('Оплата отменена.');
             }
@@ -2552,8 +2015,8 @@
           notify(e.message);
         }
       }
-      $('buyVipWeek').addEventListener('click', event => { if (!event.target.closest('button') || event.target.closest('button.plan-buy-cta')) buyVip('week', $('buyVipWeek')); });
-      $('buyVipMonth').addEventListener('click', event => { if (!event.target.closest('button') || event.target.closest('button.plan-buy-cta')) buyVip('month', $('buyVipMonth')); });
+      $('buyVipWeek').addEventListener('click', () => buyVip('week', $('buyVipWeek')));
+      $('buyVipMonth').addEventListener('click', () => buyVip('month', $('buyVipMonth')));
 
       function formatDuration(seconds) {
         if (!Number.isFinite(Number(seconds))) return '';
@@ -2643,7 +2106,7 @@
         btn.onclick = async () => {
           const fx = btn.dataset.fx;
           if (fx !== 'none' && !state.isVip) {
-            notify('Аудиоэффекты доступны только с VIP.');
+            notify('👑 Эквалайзер и аудиоэффекты доступны только с VIP!');
             return;
           }
           $('effectModal').classList.remove('open');
@@ -2667,137 +2130,98 @@
       function createTrackCard(track, collectionName = '') {
         const card = document.createElement('article');
         card.className = 'track-card';
-        card.tabIndex = 0;
-        card.setAttribute('role', 'button');
-        card.setAttribute('aria-label', `Слушать: ${track.title || 'Без названия'} — ${track.uploader || 'Неизвестен'}`);
-        const active = state.nowPlaying && state.nowPlaying.url === track.url;
-        if (active) card.classList.add('active-track');
         card.addEventListener('pointerdown', () => preloadAudio(track), { passive: true });
-        card.addEventListener('click', event => {
-          if (event.target.closest('button')) return;
-          playTrack(track, collectionName);
-        });
-        card.addEventListener('keydown', event => {
-          if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('button')) {
-            event.preventDefault(); playTrack(track, collectionName);
-          }
-        });
 
         const mainRow = document.createElement('div');
         mainRow.className = 'track-main-row';
+
         const cover = document.createElement('div');
         cover.className = 'track-cover-wrap';
         cover.setAttribute('aria-label', 'Обложка трека');
-        if (!track.thumbnail) cover.innerHTML = svgIcon('music', 22);
+        const coverFallback = document.createElement('span');
+        coverFallback.textContent = '♫';
+        cover.append(coverFallback);
         if (track.thumbnail) {
-          const image = document.createElement('img');
-          image.className = 'track-cover'; image.alt = ''; image.loading = 'lazy';
-          image.src = track.thumbnail; image.onerror = () => image.remove(); cover.append(image);
+          const coverImage = document.createElement('img');
+          coverImage.className = 'track-cover';
+          coverImage.alt = '';
+          coverImage.loading = 'lazy';
+          coverImage.src = track.thumbnail;
+          coverImage.onerror = () => coverImage.remove();
+          cover.append(coverImage);
         }
-        const info = document.createElement('div'); info.className = 'track-info';
-        const title = document.createElement('strong'); title.textContent = track.title || 'Без названия';
-        if (active && !audioPlayer.paused) {
-          const indicator = document.createElement('span'); indicator.className = 'playing-indicator'; indicator.setAttribute('aria-label','Сейчас играет');
-          indicator.innerHTML = '<i></i><i></i><i></i>'; title.prepend(indicator);
-        }
+
+        const info = document.createElement('div');
+        info.className = 'track-info';
+        const title = document.createElement('strong');
+        title.textContent = track.title || 'Без названия';
         const subtitle = document.createElement('small');
         subtitle.textContent = `${track.uploader || 'Неизвестен'}${track.duration ? ' · ' + formatDuration(track.duration) : ''}`;
-        info.append(title, subtitle); mainRow.append(cover, info);
+        info.append(title, subtitle);
+        mainRow.append(cover, info);
 
-        const actions = document.createElement('div'); actions.className = 'track-actions';
+        const actions = document.createElement('div');
+        actions.className = 'track-actions';
+
+        const listen = document.createElement('button');
+        listen.className = 'track-action primary';
+        listen.textContent = '▶ Слушать';
+        listen.addEventListener('pointerdown', () => preloadAudio(track), { passive: true });
+        listen.addEventListener('mouseenter', () => preloadAudio(track), { passive: true });
+        listen.addEventListener('click', () => playTrack(track, collectionName));
+        actions.append(listen);
+
         const isSaved = state.favorites.some(item => item.url === track.url);
         const fav = document.createElement('button');
-        fav.type = 'button'; fav.className = 'track-action' + (isSaved ? ' saved' : '');
-        fav.setAttribute('aria-label', isSaved ? 'Убрать из избранного' : 'Добавить в избранное');
-        fav.innerHTML = svgIcon('heart', 20);
-        fav.addEventListener('click', async event => {
-          event.stopPropagation();
+        fav.className = 'track-action' + (isSaved ? ' saved' : '');
+        fav.textContent = isSaved ? '♥ В избранном' : '♡ В избранное';
+        fav.addEventListener('click', async () => {
           try {
             const result = await api('/api/favorite', { method: 'POST', body: JSON.stringify({ track }) });
             state.favorites = result.favorites || [];
-            fav.classList.toggle('saved', result.saved);
-            fav.setAttribute('aria-label', result.saved ? 'Убрать из избранного' : 'Добавить в избранное');
             renderCollection('favorites');
+            fav.classList.toggle('saved', result.saved);
+            fav.textContent = result.saved ? '♥ В избранном' : '♡ В избранное';
             notify(result.saved ? 'Добавлено в избранное.' : 'Удалено из избранного.');
           } catch (e) { notify(e.message); }
         });
-        const more = document.createElement('button');
-        more.type = 'button'; more.className = 'track-action more-action';
-        more.setAttribute('aria-label','Другие действия'); more.innerHTML = svgIcon('more', 20);
-        more.addEventListener('click', event => { event.stopPropagation(); openTrackActions(track, collectionName); });
-        actions.append(fav, more);
+
+        const playlist = document.createElement('button');
+        playlist.className = 'track-action';
+        playlist.textContent = '＋ В плейлист';
+        playlist.addEventListener('click', async () => {
+          const name = await askName('Добавить в плейлист', 'Название плейлиста');
+          if (name === null) return;
+          try {
+            const result = await api('/api/playlist', { method: 'POST', body: JSON.stringify({ action: 'add_track', playlist_name: name, track }) });
+            state.playlists = result.playlists || [];
+            notify('Трек добавлен в плейлист.');
+          } catch (e) { notify(e.message); }
+        });
+
+        const lyricsBtn = document.createElement('button');
+        lyricsBtn.className = 'track-action';
+        lyricsBtn.textContent = '📜 Текст';
+        lyricsBtn.addEventListener('click', () => {
+          // Если играет именно этот трек — открываем синхронный текст в полном режиме,
+          // иначе показываем предпросмотр текста из карточки.
+          if (state.nowPlaying && state.nowPlaying.url === track.url) openLyricsSheet();
+          else openLyrics(track);
+        });
+
+        const download = document.createElement('button');
+        download.className = 'track-action primary';
+        download.textContent = '↓ Скачать';
+        download.addEventListener('click', () => {
+          targetDownloadTrack = track;
+          $('effectModal').classList.add('open');
+        });
+
+        actions.append(fav, playlist, lyricsBtn, download);
         card.append(mainRow, actions);
         return card;
       }
 
-      function closeTrackActions() {
-        $('trackMenuSheet').classList.remove('open');
-        $('trackMenuSheet').setAttribute('aria-hidden','true');
-      }
-
-      function openTrackActions(track, collectionName = '') {
-        const host = $('trackMenuActions');
-        host.replaceChildren();
-        $('trackMenuTitle').textContent = 'Действия с треком';
-        $('trackMenuSubtitle').textContent = `${track.title || 'Без названия'} · ${track.uploader || 'Неизвестен'}`;
-        const addAction = (label, icon, callback) => {
-          const button = document.createElement('button');
-          button.type = 'button'; button.className = 'sheet-action';
-          button.innerHTML = `${svgIcon(icon,20)}<span>${label}</span>`;
-          button.addEventListener('click', async () => { closeTrackActions(); await callback(); });
-          host.append(button);
-        };
-        addAction('Играть следующим', 'next', () => {
-          if (state.nowPlaying && state.nowPlaying.url !== track.url) {
-            const rest = (state.manualQueue || []).filter(item => item.url !== track.url && item.url !== state.nowPlaying.url);
-            state.manualQueue = [state.nowPlaying, track, ...rest];
-            state.queueSource = 'manual';
-            notify('Трек добавлен следующим.');
-          } else playTrack(track, 'manual');
-        });
-        addAction('Добавить в очередь', 'queue', () => {
-          if (state.nowPlaying && !state.manualQueue.some(item => item.url === state.nowPlaying.url)) state.manualQueue.unshift(state.nowPlaying);
-          if (!state.manualQueue.some(item => item.url === track.url)) state.manualQueue.push(track);
-          state.queueSource = 'manual';
-          notify('Добавлено в очередь.');
-        });
-        addAction('Добавить в плейлист', 'playlist', async () => {
-          const name = await askName('Добавить в плейлист', 'Название плейлиста');
-          if (name === null) return;
-          try {
-            const result = await api('/api/playlist', { method: 'POST', body: JSON.stringify({ action:'add_track', playlist_name:name, track }) });
-            state.playlists = result.playlists || []; notify('Трек добавлен в плейлист.');
-          } catch (e) { notify(e.message); }
-        });
-        addAction('Открыть текст песни', 'lyrics', () => {
-          if (state.nowPlaying && state.nowPlaying.url === track.url) openLyricsSheet();
-          else openLyrics(track);
-        });
-        addAction('Скачать в Telegram', 'download', () => {
-          targetDownloadTrack = track; $('effectModal').classList.add('open');
-        });
-        $('trackMenuSheet').classList.add('open');
-        $('trackMenuSheet').setAttribute('aria-hidden','false');
-      }
-
-      $('trackMenuClose').addEventListener('click', closeTrackActions);
-      $('trackMenuSheet').addEventListener('click', event => { if (event.target === $('trackMenuSheet')) closeTrackActions(); });
-      $('playerQueue').addEventListener('click', () => {
-        const queue = getCurrentQueue() || [];
-        const upcoming = state.queueSource === 'manual' && state.nowPlaying
-          ? queue.slice(Math.max(0,queue.findIndex(item => item.url === state.nowPlaying.url))) : queue;
-        const host = $('trackMenuActions'); host.replaceChildren();
-        $('trackMenuTitle').textContent = 'Очередь воспроизведения';
-        $('trackMenuSubtitle').textContent = `${upcoming.length} ${trackWord(upcoming.length)}`;
-        upcoming.forEach((track,index) => {
-          const button = document.createElement('button'); button.type='button'; button.className='sheet-action';
-          button.innerHTML = `${svgIcon(index===0?'play':'music',20)}<span>${track.title || 'Без названия'}<small>${track.uploader || 'Неизвестен'}</small></span>`;
-          button.addEventListener('click', () => { closeTrackActions(); playTrack(track,state.queueSource || 'search'); });
-          host.append(button);
-        });
-        if (!upcoming.length) { const empty=document.createElement('p'); empty.className='setting-description'; empty.textContent='Очередь пока пуста.'; host.append(empty); }
-        $('trackMenuSheet').classList.add('open'); $('trackMenuSheet').setAttribute('aria-hidden','false');
-      });
       function renderCollection(which = 'favorites') {
         const list = $('favoritesList');
         const empty = $('favoritesEmpty');
@@ -2823,7 +2247,7 @@
           const remove = document.createElement('button');
           remove.className = 'delete-btn';
           remove.type = 'button';
-          remove.innerHTML = svgIcon('close',18);
+          remove.textContent = '×';
           remove.addEventListener('click', async () => {
             try {
               const result = await api('/api/playlist', { method: 'POST', body: JSON.stringify({ action: 'delete', playlist_id: playlist.id }) });
@@ -2835,10 +2259,13 @@
           row.append(info, remove);
           if (tracks.length) {
             const trackNames = document.createElement('div');
-            trackNames.className = 'playlist-tracks track-list';
-            const queueKey = `playlist:${playlist.id}`;
-            state.playlistQueues[queueKey] = tracks;
-            tracks.forEach(track => trackNames.append(createTrackCard(track, queueKey)));
+            trackNames.className = 'playlist-tracks';
+            tracks.forEach(track => {
+              const line = document.createElement('div');
+              line.className = 'playlist-track';
+              line.textContent = `♫ ${track.title} — ${track.uploader}`;
+              trackNames.append(line);
+            });
             row.append(trackNames);
           }
           list.append(row);
@@ -2864,60 +2291,39 @@
         $('searchInput').placeholder = 'Имя автора или группы';
       });
 
-      let searchObserver = null;
       async function runSearch(query, forcedMode = null) {
         const mode = forcedMode || searchMode;
         const results = $('searchResults');
-        if (searchObserver) { searchObserver.disconnect(); searchObserver = null; }
         results.replaceChildren();
-        for (let i = 0; i < 4; i++) {
-          const skeleton = document.createElement('div'); skeleton.className = 'track-skeleton';
-          const cover = document.createElement('span'); cover.className = 'skeleton-cover';
-          const copy = document.createElement('span'); copy.className = 'skeleton-copy';
-          const line1 = document.createElement('span'); line1.className = 'skeleton-line';
-          const line2 = document.createElement('span'); line2.className = 'skeleton-line short';
-          copy.append(line1,line2); skeleton.append(cover,copy); results.append(skeleton);
-        }
+        const loading = document.createElement('div');
+        loading.className = 'loading';
+        loading.textContent = mode === 'author' ? `Ищу треки автора «${query}» на SoundCloud…` : 'Ищу треки на SoundCloud…';
+        results.append(loading);
         try {
           const data = await api(`/api/search?q=${encodeURIComponent(query)}&type=${encodeURIComponent(mode)}`);
           results.replaceChildren();
           const heading = document.createElement('h3');
           heading.className = 'list-section-title';
           heading.textContent = mode === 'author' ? `Треки автора: ${query}` : `Результаты: ${query}`;
-          const list = document.createElement('div'); list.className = 'track-list';
-          const tracks = Array.isArray(data.tracks) ? data.tracks : [];
-          if (!tracks.length) {
-            const empty = document.createElement('div'); empty.className = 'loading';
+          const list = document.createElement('div');
+          list.className = 'track-list';
+          if (!data.tracks.length) {
+            const empty = document.createElement('div');
+            empty.className = 'loading';
             empty.textContent = mode === 'author' ? `У автора «${query}» ничего не найдено.` : 'Ничего не найдено. Попробуй другой запрос.';
-            results.append(heading,empty); return;
+            results.append(heading, empty);
+            return;
           }
-          state.lastSearchResults = tracks;
-          results.append(heading,list);
-          let cursor = 0;
-          const appendBatch = () => {
-            const fragment = document.createDocumentFragment();
-            tracks.slice(cursor,cursor+12).forEach(track => fragment.append(createTrackCard(track,'search')));
-            cursor += 12; list.append(fragment);
-            if (cursor >= tracks.length && searchObserver) { searchObserver.disconnect(); searchObserver = null; }
-          };
-          appendBatch();
-          if (tracks.length > cursor && 'IntersectionObserver' in window) {
-            const sentinel = document.createElement('div'); sentinel.className = 'list-sentinel';
-            sentinel.setAttribute('aria-hidden','true'); results.append(sentinel);
-            searchObserver = new IntersectionObserver(entries => {
-              if (entries.some(entry => entry.isIntersecting)) {
-                appendBatch();
-                if (cursor >= tracks.length) sentinel.remove();
-              }
-            },{rootMargin:'220px'});
-            searchObserver.observe(sentinel);
-          } else if (tracks.length > cursor) {
-            while (cursor < tracks.length) appendBatch();
-          }
+          state.lastSearchResults = Array.isArray(data.tracks) ? data.tracks : [];
+          data.tracks.forEach(track => list.append(createTrackCard(track, 'search')));
+          results.append(heading, list);
         } catch (e) {
           results.replaceChildren();
-          const empty = document.createElement('div'); empty.className = 'loading'; empty.textContent = e.message;
-          results.append(empty); notify(e.message);
+          const empty = document.createElement('div');
+          empty.className = 'loading';
+          empty.textContent = e.message;
+          results.append(empty);
+          notify(e.message);
         }
       }
 
@@ -2989,7 +2395,6 @@
           updateSlider();
           applyTheme(state.isVip ? state.theme : 'default');
           loadCustomAccent();
-          syncTelegramTheme();
           renderCollection('favorites');
           renderPlaylists();
           if (!silent && state.favorites.length > 0) {
@@ -2998,13 +2403,10 @@
         } catch (e) { if (!silent) notify(e.message); }
       }
       bindLyricsSheetControls();
-      try { state.recentTracks = JSON.parse(localStorage.getItem('music_recent_tracks') || '[]').filter(item => item && item.url).slice(0,12); } catch (_) {}
-      renderContinueListening();
-      renderRecentTracks();
       loadAppData();
     })();
   </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
 
 
