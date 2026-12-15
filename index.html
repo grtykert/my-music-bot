@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10131d">
+  <meta name="theme-color" content="#0d0d0b">
   <title>Музыка</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
       color-scheme: dark;
-      --bg: var(--tg-theme-bg-color, #10131d);
+      --bg: #0d0d0b;
       --panel: var(--tg-theme-secondary-bg-color, #191e2b);
       --panel-2: color-mix(in srgb, var(--panel) 74%, white 4%);
       --text: var(--tg-theme-text-color, #f4f5fb);
@@ -80,9 +80,7 @@
     body {
       margin: 0; min-height: 100vh; min-height: 100dvh;
       padding: 0 0 calc(88px + env(safe-area-inset-bottom));
-      color: var(--text); background:
-        radial-gradient(ellipse at 85% -5%, rgba(118, 86, 255, .18), transparent 38%),
-        radial-gradient(ellipse at -10% 28%, rgba(51, 190, 210, .08), transparent 30%), var(--bg);
+      color: var(--text); background: var(--bg);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       -webkit-font-smoothing: antialiased;
       transition: background 0.3s ease, color 0.3s ease;
@@ -397,6 +395,59 @@
     input[type="range"].player-seek::-moz-range-thumb { width:8px; height:8px; border:1px solid #fff; box-shadow:0 0 0 1px #9a7bff,0 0 8px rgba(103,205,231,.55); }
     @media (max-width:390px) { .player-visual-row { grid-template-columns:minmax(94px,.78fr) minmax(0,1.22fr); gap:8px; } .player-cover-wrap { flex-basis:54px; width:54px; height:54px; } }
 
+
+    /* Тёмный атмосферный фон: бордово-фиолетовые и янтарные свечения */
+    body { background-color:#0d0d0b; isolation:isolate; }
+    html { background:#0d0d0b; }
+    body::before {
+      content:""; position:fixed; inset:-8%; z-index:-1; pointer-events:none;
+      background:
+        radial-gradient(ellipse 72% 76% at 4% 48%,rgba(148,28,111,.48) 0%,rgba(89,18,69,.24) 42%,transparent 74%),
+        radial-gradient(ellipse 68% 72% at 98% 28%,rgba(171,75,34,.48) 0%,rgba(106,37,37,.24) 45%,transparent 76%),
+        radial-gradient(ellipse 88% 56% at 56% 105%,rgba(113,18,53,.42) 0%,rgba(60,12,35,.22) 52%,transparent 82%),
+        radial-gradient(ellipse 66% 56% at 58% 46%,rgba(34,16,32,.32),transparent 82%);
+      filter:blur(28px); opacity:.95;
+    }
+    body.bg-flow { position:relative; isolation:isolate; background-color:#0d0d0b; }
+    body.bg-flow::before {
+      content:""; position:fixed; inset:-28%; z-index:-1; pointer-events:none;
+      background-image:
+        radial-gradient(ellipse at 18% 22%,color-mix(in srgb,var(--flow-color-1,#d5a65d) 62%,transparent) 0%,transparent 58%),
+        radial-gradient(ellipse at 82% 25%,color-mix(in srgb,var(--flow-color-2,#647c75) 62%,transparent) 0%,transparent 58%),
+        radial-gradient(ellipse at 72% 78%,color-mix(in srgb,var(--flow-color-3,transparent) 62%,transparent) 0%,transparent 58%),
+        radial-gradient(ellipse at 24% 76%,color-mix(in srgb,var(--flow-color-4,transparent) 62%,transparent) 0%,transparent 58%),
+        radial-gradient(ellipse at 50% 48%,color-mix(in srgb,var(--flow-color-5,transparent) 62%,transparent) 0%,transparent 58%),
+        radial-gradient(ellipse at 90% 52%,color-mix(in srgb,var(--flow-color-6,transparent) 62%,transparent) 0%,transparent 58%);
+      filter:blur(34px) saturate(1.2); opacity:.9; transform:translate3d(-3%,-2%,0) scale(1.02);
+      animation:backgroundFlow 14s ease-in-out infinite alternate;
+    }
+    @keyframes backgroundFlow {
+      0% { transform:translate3d(-4%,-3%,0) scale(1.02) rotate(-2deg); }
+      50% { transform:translate3d(2%,3%,0) scale(1.08) rotate(1deg); }
+      100% { transform:translate3d(4%,-1%,0) scale(1.04) rotate(2deg); }
+    }
+    .screen#screen-settings .settings-card { background:#000; }
+    .background-settings-card { margin-top:12px; }
+    .background-toggle-row { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:60px; margin-top:10px; cursor:pointer; }
+    .background-toggle-row strong,.background-toggle-row small { display:block; }
+    .background-toggle-row strong { font-size:13px; font-weight:700; }
+    .background-toggle-row small { margin-top:4px; color:var(--muted); font-size:11px; }
+    .background-toggle-row input { position:absolute; width:1px; height:1px; opacity:0; }
+    .background-toggle { position:relative; flex:none; width:48px; height:28px; border:1px solid var(--line); border-radius:99px; background:color-mix(in srgb,var(--text) 14%,var(--panel)); transition:background .2s ease; }
+    .background-toggle::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:var(--muted); transition:transform .2s ease,background .2s ease; }
+    .background-toggle-row input:checked + .background-toggle { background:color-mix(in srgb,var(--accent) 45%,var(--panel)); }
+    .background-toggle-row input:checked + .background-toggle::after { transform:translateX(20px); background:var(--accent); }
+    .background-toggle-row input:focus-visible + .background-toggle { outline:2px solid var(--accent); outline-offset:2px; }
+    .background-colors-panel { display:grid; gap:10px; padding-top:12px; border-top:1px solid var(--line); }
+    .background-colors-panel[hidden] { display:none; }
+    .background-color-list { display:grid; gap:8px; }
+    .background-color-row { display:flex; align-items:center; gap:10px; min-height:48px; }
+    .background-color-row label { flex:1; color:var(--text); font-size:12px; }
+    .background-color-row input[type="color"] { width:48px; height:42px; padding:3px; border:1px solid var(--line); border-radius:12px; background:var(--panel-2); }
+    .background-color-row .remove-background-color { min-width:76px; min-height:44px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--muted); font-size:11px; }
+    .background-add-color { min-height:44px; padding:9px 13px; border:1px dashed var(--line); border-radius:11px; background:transparent; color:var(--text); font-size:12px; }
+    @media (prefers-reduced-motion:reduce) { body.bg-flow::before { animation:none; transform:none; } }
+
   </style>
 </head>
 <body>
@@ -467,14 +518,14 @@
 
     <!-- ИЗБРАННОЕ -->
     <section class="screen" id="screen-favorites">
-      <div class="page-head"><div class="eyebrow">ТВОЯ КОЛЛЕКЦИЯ</div><h1>Избранное ❤️</h1><p class="subtitle">Треки, которые захочется включить ещё раз.</p></div>
+      <div class="page-head"><h1>Избранное ❤️</h1></div>
       <div class="track-list" id="favoritesList"></div>
       <div class="empty" id="favoritesEmpty"><div class="empty-icon">♡</div><strong>Пока здесь пусто</strong><p>Нажимай ❤️ у найденных треков — они сохранятся в твоём аккаунте Telegram.</p></div>
     </section>
 
     <!-- ПЛЕЙЛИСТЫ -->
     <section class="screen" id="screen-playlists">
-      <div class="page-head"><div class="eyebrow">СОБИРАЙ ПО-СВОЕМУ</div><h1>Плейлисты</h1><p class="subtitle">Создавай подборки под любое настроение.</p></div>
+      <div class="page-head"><h1>Плейлисты</h1></div>
       <button class="primary-btn" id="createPlaylist">＋ Создать плейлист</button>
       <div class="playlist-list" id="playlistList"></div>
       <div class="empty" id="playlistEmpty" style="margin-top:14px"><div class="empty-icon">♫</div><strong>Создай свою первую подборку</strong><p>Добавляй найденные треки в подборки через кнопку «＋ В плейлист».</p></div>
@@ -482,11 +533,9 @@
 
     <!-- VIP ЭКРАН -->
     <section class="screen" id="screen-vip">
-      <div class="page-head"><div class="eyebrow">ПРЕМИУМ ДОСТУП</div><h1>Подписка VIP 👑</h1><p class="subtitle">Все возможности без ограничений.</p></div>
+      <div class="page-head"><h1>Подписка VIP 👑</h1></div>
       <div class="vip-banner">
         <h2>👑 Премиум VIP Статус</h2>
-        <p class="subtitle" style="color:var(--text);">Прокачай свой музыкальный опыт на максимум!</p>
-
         <ul class="vip-features">
           <li><span>🚀</span><div><strong>Без обязательной подписки</strong> на группу, пока VIP активен</div></li>
           <li><span>📈</span><div><strong>Лимит до 50 треков</strong> в поиске за один раз</div></li>
@@ -515,7 +564,7 @@
 
     <!-- НАСТРОЙКИ -->
     <section class="screen" id="screen-settings">
-      <div class="page-head"><div class="eyebrow">ПОД ТЕБЯ</div><h1>Настройки</h1><p class="subtitle">Настрой выдачу и стиль плеера так, как тебе удобно.</p></div>
+      <div class="page-head"><h1>Настройки</h1></div>
       <div class="settings-card">
         <div class="setting-row">
           <div><div class="setting-title">Треков на странице</div><div class="setting-description" id="sliderNote">Сколько результатов показывать за один раз.</div></div>
@@ -550,6 +599,20 @@
         </div>
       </div>
 
+      <div class="settings-card background-settings-card">
+        <div class="setting-title">Фон приложения</div>
+        <div class="setting-description">Выбери оттенки для мягкого цветного перелива.</div>
+        <label class="background-toggle-row" for="backgroundFlowEnabled">
+          <span><strong>Переливающийся фон</strong><small>Движение медленное и ненавязчивое</small></span>
+          <input id="backgroundFlowEnabled" type="checkbox" aria-label="Включить переливающийся фон">
+          <span class="background-toggle" aria-hidden="true"></span>
+        </label>
+        <div id="backgroundColorsPanel" class="background-colors-panel" hidden>
+          <div id="backgroundColorList" class="background-color-list"></div>
+          <button class="background-add-color" id="addBackgroundColor" type="button">＋ Добавить цвет</button>
+          <div class="setting-description">Выбери от 2 до 6 цветов. Они затемняются для читаемости текста.</div>
+        </div>
+      </div>
       <div class="save-area"><button class="primary-btn" id="saveSettings">Сохранить настройки</button></div>
     </section>
   </main>
@@ -635,7 +698,7 @@
       if (tg) {
         tg.ready();
         tg.expand();
-        try { tg.setHeaderColor('secondary_bg_color'); } catch (_) {}
+        try { tg.setHeaderColor('#0d0d0b'); tg.setBackgroundColor('#0d0d0b'); } catch (_) {}
       }
       const $ = (id) => document.getElementById(id);
       const range = $('tracksRange');
@@ -644,7 +707,8 @@
       const state = {
         favorites: [], playlists: [], searchLimit: 10,
         nowPlaying: null, queueSource: null, lastSearchResults: [],
-        isVip: false, vipExpires: 0, theme: 'default', customAccent: ''
+        isVip: false, vipExpires: 0, theme: 'default', customAccent: '',
+        bgFlowEnabled: false, bgFlowColors: ['#d5a65d','#647c75']
       };
       const playerDock = $('playerDock');
       const audioPlayer = $('audioPlayer');
@@ -1855,6 +1919,10 @@
           btn.classList.toggle('active', btn.dataset.theme === theme);
         });
         state.theme = theme;
+        if (tg) {
+          const bg = state.bgFlowEnabled ? '#0d0d0b' : (getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0b');
+          try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) {}
+        }
       }
 
       function applyCustomAccent(color) {
@@ -1880,6 +1948,83 @@
         return `music_app_accent_${userId}`;
       }
 
+      const DEFAULT_BACKGROUND_COLORS = ['#d5a65d','#647c75'];
+      const MAX_BACKGROUND_COLORS = 6;
+      function backgroundStorageKey() {
+        const userId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user
+          ? tg.initDataUnsafe.user.id : 'guest';
+        return `music_app_background_${userId}`;
+      }
+      function saveBackgroundSettings() {
+        try {
+          localStorage.setItem(backgroundStorageKey(), JSON.stringify({
+            enabled: state.bgFlowEnabled,
+            colors: state.bgFlowColors.slice(0,MAX_BACKGROUND_COLORS)
+          }));
+        } catch (_) {}
+      }
+      function applyBackgroundFlow() {
+        const colors = (state.bgFlowColors || []).filter(color => /^#[0-9a-fA-F]{6}$/.test(color)).slice(0,MAX_BACKGROUND_COLORS);
+        state.bgFlowColors = colors.length >= 2 ? colors : DEFAULT_BACKGROUND_COLORS.slice();
+        document.body.classList.toggle('bg-flow', !!state.bgFlowEnabled && state.bgFlowColors.length >= 2);
+        state.bgFlowColors.forEach((color,index) => document.body.style.setProperty(`--flow-color-${index+1}`,color));
+        for (let index=state.bgFlowColors.length; index<MAX_BACKGROUND_COLORS; index++) {
+          document.body.style.setProperty(`--flow-color-${index+1}`,'transparent');
+        }
+        const toggle = $('backgroundFlowEnabled');
+        const panel = $('backgroundColorsPanel');
+        if (toggle) toggle.checked = !!state.bgFlowEnabled;
+        if (panel) panel.hidden = !state.bgFlowEnabled;
+        if (tg) {
+          const bg = state.bgFlowEnabled ? '#0d0d0b' : (getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#0d0d0b');
+          try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) {}
+        }
+      }
+      function renderBackgroundColorInputs() {
+        const list = $('backgroundColorList');
+        if (!list) return;
+        list.replaceChildren();
+        state.bgFlowColors.forEach((color,index) => {
+          const row = document.createElement('div'); row.className='background-color-row';
+          const label = document.createElement('label'); label.textContent=`Цвет ${index+1}`;
+          const input = document.createElement('input'); input.type='color'; input.value=color; input.setAttribute('aria-label',`Выбрать цвет ${index+1}`);
+          input.addEventListener('input',() => {
+            state.bgFlowColors[index]=input.value; applyBackgroundFlow(); saveBackgroundSettings();
+          });
+          row.append(label,input);
+          if (state.bgFlowColors.length>2) {
+            const remove=document.createElement('button'); remove.type='button'; remove.className='remove-background-color'; remove.textContent='Убрать';
+            remove.addEventListener('click',() => {
+              state.bgFlowColors.splice(index,1); renderBackgroundColorInputs(); applyBackgroundFlow(); saveBackgroundSettings();
+            });
+            row.append(remove);
+          }
+          list.append(row);
+        });
+        $('addBackgroundColor').disabled = state.bgFlowColors.length >= MAX_BACKGROUND_COLORS;
+        $('addBackgroundColor').textContent = state.bgFlowColors.length >= MAX_BACKGROUND_COLORS ? 'Максимум 6 цветов' : '＋ Добавить цвет';
+      }
+      function loadBackgroundSettings() {
+        try {
+          const saved=JSON.parse(localStorage.getItem(backgroundStorageKey()) || 'null');
+          if (saved && typeof saved === 'object') {
+            state.bgFlowEnabled=!!saved.enabled;
+            const colors=Array.isArray(saved.colors) ? saved.colors.filter(color => /^#[0-9a-fA-F]{6}$/.test(color)).slice(0,MAX_BACKGROUND_COLORS) : [];
+            state.bgFlowColors=colors.length>=2 ? colors : DEFAULT_BACKGROUND_COLORS.slice();
+          }
+        } catch (_) { state.bgFlowEnabled=false; state.bgFlowColors=DEFAULT_BACKGROUND_COLORS.slice(); }
+        renderBackgroundColorInputs(); applyBackgroundFlow();
+      }
+      $('backgroundFlowEnabled').addEventListener('change', () => {
+        state.bgFlowEnabled=$('backgroundFlowEnabled').checked;
+        applyBackgroundFlow(); saveBackgroundSettings();
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+      });
+      $('addBackgroundColor').addEventListener('click', () => {
+        if (state.bgFlowColors.length>=MAX_BACKGROUND_COLORS) return;
+        state.bgFlowColors.push(DEFAULT_BACKGROUND_COLORS[state.bgFlowColors.length % DEFAULT_BACKGROUND_COLORS.length]);
+        renderBackgroundColorInputs(); applyBackgroundFlow(); saveBackgroundSettings();
+      });
       function loadCustomAccent() {
         try {
           const saved = localStorage.getItem(accentStorageKey()) || '';
@@ -2403,6 +2548,7 @@
         } catch (e) { if (!silent) notify(e.message); }
       }
       bindLyricsSheetControls();
+      loadBackgroundSettings();
       loadAppData();
     })();
   </script>
