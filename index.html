@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="ru">
 <head>
@@ -1109,9 +1108,12 @@
           });
           const data = await api(`/api/lyrics/align?${query.toString()}`);
           if (state.nowPlaying?.url !== track.url) return false;
-          if (!data || !data.aligned || !Array.isArray(data.lines) || data.lines.length < 2) {
+          const alignmentCoverage = Number(data && data.matched) / Math.max(1, Number(data && data.total_lines) || 1);
+          const alignmentConfidence = Number(data && data.confidence) || 0;
+          if (!data || !data.aligned || !Array.isArray(data.lines) || data.lines.length < 2 ||
+              alignmentConfidence < 0.35 || alignmentCoverage < 0.35) {
             voiceAlignFailedAt.set(track.url, Date.now());
-            if (options.notifyStart) notify('Не удалось распознать — оставили как было.');
+            if (options.notifyStart) notify('Не удалось точно совместить текст с вокалом — оставили текущую синхронизацию.');
             return false;
           }
           renderVoiceAlignedLyrics(track, data.lines, data);
@@ -1431,6 +1433,10 @@
         updateLyricSyncChip();
         updateLyricShiftUI();
         renderLyricsSheet(true);
+        if (lyricSyncQuality !== 'voice' && !voiceAlignTried.has(state.nowPlaying.url)) {
+          voiceAlignTried.add(state.nowPlaying.url);
+          alignLyricsByVoice(state.nowPlaying, {});
+        }
       }
 
       function closeLyricsSheet() {
