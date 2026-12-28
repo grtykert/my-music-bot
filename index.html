@@ -443,6 +443,34 @@
     .background-add-color { min-height:44px; padding:9px 13px; border:1px dashed var(--line); border-radius:11px; background:transparent; color:var(--text); font-size:12px; }
     @media (prefers-reduced-motion:reduce) { body.bg-flow::before { animation:none; transform:none; } }
 
+    /* ЭТАП 1 редизайна: главная «Караоке-сцена» — заголовок, поиск-пилюля, жанры */
+    .screen#screen-home .home-hero { margin:2px 2px 18px; }
+    .screen#screen-home #searchHeroTitle { margin:0; font-size:34px; line-height:1.06; letter-spacing:-1.2px; font-weight:900; }
+    .screen#screen-home #searchHeroDesc { margin:9px 0 0; max-width:310px; color:var(--muted); font-size:13.5px; line-height:1.45; }
+    .home-karaoke-line { display:flex; flex-wrap:wrap; gap:7px; margin-top:14px; font-size:15px; font-weight:800; }
+    .home-karaoke-line span { color:var(--muted); opacity:.45; animation:karaokeWord 3.4s ease-in-out infinite; }
+    .home-karaoke-line span:nth-child(1) { animation-delay:0s; }
+    .home-karaoke-line span:nth-child(2) { animation-delay:.45s; }
+    .home-karaoke-line span:nth-child(3) { animation-delay:.9s; }
+    @keyframes karaokeWord {
+      0%, 18% { color:var(--muted); opacity:.45; text-shadow:none; }
+      30%, 58% { color:#fff; opacity:1; text-shadow:0 0 14px var(--glow); }
+      72%, 100% { color:var(--muted); opacity:.45; text-shadow:none; }
+    }
+    .screen#screen-home .search-tabs { margin:0 0 12px; padding:4px; border:1px solid rgba(255,255,255,.14); border-radius:999px; background:rgba(255,255,255,.06); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+    .screen#screen-home .search-tab { min-height:38px; border-radius:999px; }
+    .home-searchbox { border-radius:999px; padding:6px; box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 8px 24px rgba(0,0,0,.18); }
+    .home-searchbox:focus-within { border-color:color-mix(in srgb, var(--accent) 55%, white 10%); box-shadow:0 0 0 3px var(--glow), inset 0 1px 0 rgba(255,255,255,.14); }
+    .home-searchbox input { padding-left:12px; font-size:15px; }
+    .home-searchbox .search-btn { flex:0 0 auto; width:auto; min-width:76px; height:44px; padding:0 18px; border-radius:999px; font-size:13px; font-weight:800; }
+    .genre-open-btn { width:100%; justify-content:space-between; min-height:58px; padding:0 16px; border-radius:18px; text-align:left; }
+    .genre-open-main { display:inline-flex; align-items:center; gap:11px; font-weight:800; }
+    .genre-open-sub { display:block; margin-top:2px; color:var(--muted); font-size:11px; font-weight:600; }
+    .genre-open-arrow { color:var(--muted); font-size:24px; line-height:1; }
+    .home-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .home-chip { padding:8px 13px; border:1px solid rgba(255,255,255,.16); border-radius:999px; background:rgba(255,255,255,.07); color:var(--text); font-size:12px; font-weight:700; cursor:pointer; }
+    .nav-item.active { background:color-mix(in srgb, var(--accent) 18%, transparent); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 16px var(--glow); }
+
   </style>
 </head>
 <body>
@@ -485,18 +513,30 @@
       </section>
     <!-- ГЛАВНАЯ: только поиск музыки и отдельный переход к жанрам -->
     <section class="screen active" id="screen-home">
-      <form class="searchbox home-searchbox" id="searchForm">
-        <input id="searchInput" type="search" placeholder="Найти музыку" autocomplete="off" aria-label="Поиск музыки">
-        <button class="search-btn" type="submit" aria-label="Найти">⌕</button>
-      </form>
-      <button class="primary-btn genre-open-btn" id="openGenres" type="button"><span>♫</span> Жанры</button>
-      <div id="searchResults" aria-live="polite"></div>
+      <div class="home-hero">
+        <h2 id="searchHeroTitle">Какой трек<br>включим?</h2>
+        <p id="searchHeroDesc">Введи название песни или исполнителя.</p>
+        <div class="home-karaoke-line" aria-hidden="true"><span>музыка</span><span>звучит</span><span>— слова бегут</span></div>
+      </div>
       <div class="search-tabs" aria-label="Тип поиска">
         <button type="button" class="search-tab active" id="tabModeTrack">🎵 По трекам</button>
         <button type="button" class="search-tab" id="tabModeAuthor">👤 По авторам</button>
       </div>
-      <h2 class="visually-hidden" id="searchHeroTitle">Какой трек включим?</h2>
-      <p class="visually-hidden" id="searchHeroDesc">Введи название песни или исполнителя.</p>
+      <form class="searchbox home-searchbox" id="searchForm">
+        <input id="searchInput" type="search" placeholder="Название трека или артист" autocomplete="off" aria-label="Поиск музыки">
+        <button class="search-btn" type="submit" aria-label="Найти">Найти</button>
+      </form>
+      <button class="primary-btn genre-open-btn" id="openGenres" type="button">
+        <span class="genre-open-main"><span>♫</span><span>Жанры<small class="genre-open-sub">Поп · Рок · Хип-хоп · Phonk</small></span></span>
+        <span class="genre-open-arrow">›</span>
+      </button>
+      <div class="home-chips" aria-label="Быстрые жанры">
+        <button type="button" class="home-chip" data-genre="Поп">🎤 Поп</button>
+        <button type="button" class="home-chip" data-genre="Рок">🎸 Рок</button>
+        <button type="button" class="home-chip" data-genre="Хип-хоп">🎧 Хип-хоп</button>
+        <button type="button" class="home-chip" data-genre="Phonk">🏁 Phonk</button>
+      </div>
+      <div id="searchResults" aria-live="polite"></div>
     </section>
 
     <!-- ЖАНРЫ -->
@@ -2755,5 +2795,5 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a711b1969fda0562',t:'MTc5ODQ3Mjc0Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a711b1969fda0562',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
