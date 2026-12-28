@@ -662,7 +662,10 @@
     .cassette-view, .cover-view { width:min(100%,460px); margin:0 auto; flex:none; }
     .cover-view[hidden], .cassette-view[hidden] { display:none; }
     /* === ПРОИГРЫВАТЕЛЬ: ФАКТУРНАЯ ПАНЕЛЬ, ВИНИЛ, ТОНАРМ, ФЕЙДЕР === */
-    .deck-device { position:relative; width:min(100%,460px); margin:0 auto; border-radius:26px; padding:14px;
+    .deck-device { --disc-body:#0b0b0d; --disc-groove:rgba(255,255,255,.05); --disc-groove-hot:rgba(255,255,255,.12);
+      --disc-label:#ece8de; --disc-label-ring:rgba(16,16,18,.30); --disc-sheen-a:rgba(255,255,255,.14); --disc-sheen-b:rgba(255,255,255,.03);
+      --disc-splash:#8c8c94;
+      position:relative; width:min(100%,460px); margin:0 auto; border-radius:26px; padding:14px;
       background:
         linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02) 40%, rgba(0,0,0,.30)),
         var(--tex-noise),
@@ -675,6 +678,14 @@
     .deck-device::after { content:""; position:absolute; inset:0; border-radius:26px; pointer-events:none;
       background:radial-gradient(120% 90% at 22% 6%, rgba(255,255,255,.10), transparent 55%),
                  radial-gradient(90% 80% at 90% 98%, rgba(0,0,0,.45), transparent 62%); }
+    .deck-device[data-disc="smoke"] { --disc-body:rgba(255,255,255,.14); --disc-groove:rgba(255,255,255,.10);
+      --disc-groove-hot:rgba(255,255,255,.22); --disc-label:rgba(18,18,22,.72); --disc-label-ring:rgba(255,255,255,.26);
+      --disc-sheen-a:rgba(255,255,255,.10); --disc-sheen-b:rgba(255,255,255,.02); }
+    .deck-device[data-disc="snow"] { --disc-body:#c8c8ce; --disc-groove:rgba(0,0,0,.10); --disc-groove-hot:rgba(0,0,0,.22);
+      --disc-label:#f3f3f6; --disc-label-ring:rgba(0,0,0,.22); --disc-sheen-a:rgba(255,255,255,.42); --disc-sheen-b:rgba(255,255,255,.12); }
+    .deck-device[data-disc="graphite"] { --disc-body:#24242a; --disc-groove:rgba(255,255,255,.07); --disc-groove-hot:rgba(255,255,255,.17);
+      --disc-label:#15151a; --disc-label-ring:rgba(255,255,255,.22); --disc-sheen-a:rgba(255,255,255,.11); --disc-sheen-b:rgba(255,255,255,.02); }
+    .deck-device[data-disc="splash"] { --disc-body:#0b0b0d; --disc-splash:#8f8f97; }
     .device-stage { position:relative; width:100%; aspect-ratio:320/258; border-radius:18px; overflow:hidden;
       background:radial-gradient(130% 120% at 28% 0%, rgba(255,255,255,.08), transparent 58%), linear-gradient(180deg,#131316,#0a0a0c);
       box-shadow:inset 0 2px 12px rgba(0,0,0,.8), inset 0 0 0 1px rgba(255,255,255,.055); }
@@ -689,14 +700,16 @@
     /* Явный запрет анимаций в настройках останавливает и их. */
     body.no-anim #playerDock.is-playing .vinyl-disc-layer { animation:none !important; }
     body.no-anim #playerDock .tonearm { transition:none !important; }
-    .vinyl-body { fill:#0b0b0d; }
-    .vinyl-groove { fill:none; stroke:rgba(255,255,255,.05); }
-    .vinyl-groove-hot { fill:none; stroke:rgba(255,255,255,.12); }
+    .vinyl-body { fill:var(--disc-body); }
+    .vinyl-groove { fill:none; stroke:var(--disc-groove); }
+    .vinyl-groove-hot { fill:none; stroke:var(--disc-groove-hot); }
     .vinyl-sheen { fill:url(#vinylSheen); }
-    .vinyl-label { fill:url(#labelPaper); }
-    .vinyl-label-ring { fill:none; stroke:rgba(16,16,18,.30); }
-    .vinyl-label-text { fill:#1b1b1e; font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Comic Sans MS",cursive; font-size:11px; font-style:italic; font-weight:700; }
-    .vinyl-label-sub { fill:rgba(18,18,20,.62); font-size:7.5px; font-weight:800; letter-spacing:.16em; }
+    .vinyl-sheen stop:nth-child(1) { stop-color:var(--disc-sheen-a); }
+    .vinyl-sheen stop:nth-child(2) { stop-color:var(--disc-sheen-b); }
+    .vinyl-label { fill:var(--disc-label); }
+    .vinyl-label-ring { fill:none; stroke:var(--disc-label-ring); }
+    .disc-splash { display:none; fill:var(--disc-splash); }
+    .deck-device[data-disc="splash"] .disc-splash { display:block; }
     .vinyl-spindle { fill:#08080a; }
     .vinyl-progress { fill:none; stroke:rgba(255,255,255,.82); stroke-width:2.6; stroke-linecap:round;
       transform-box:view-box; transform-origin:150px 124px; transform:rotate(-90deg); }
@@ -708,8 +721,10 @@
     .tonearm-tube { fill:url(#armMetal); }
     .tonearm-head { fill:#1c1c20; stroke:rgba(255,255,255,.14); stroke-width:1; }
     .tonearm-stylus { stroke:#d8d8dc; stroke-width:2; stroke-linecap:round; }
-    .fader { position:absolute; right:3.4%; top:17%; width:22px; height:62%; display:flex; justify-content:center;
+    .fader { position:absolute; right:3.4%; top:13%; width:26px; height:58%; display:flex; justify-content:center;
       touch-action:none; cursor:pointer; }
+    .fader-value { position:absolute; left:50%; bottom:-20px; transform:translateX(-50%); font-size:10px; font-weight:800;
+      letter-spacing:.04em; color:rgba(255,255,255,.62); }
     .fader-track { position:absolute; top:0; bottom:0; width:6px; border-radius:3px; background:linear-gradient(90deg,#0a0a0c,#1c1c20 45%,#0d0d0f);
       box-shadow:inset 0 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.08); }
     .fader-knob { position:absolute; left:50%; width:18px; height:26px; margin-left:-9px; border-radius:5px;
@@ -726,8 +741,9 @@
     .device-key-main { background:linear-gradient(180deg,#f2f2f4,#cfcfd6 60%,#b9b9c1); color:#111114; border-color:rgba(255,255,255,.5); }
     .device-key-alt { display:inline-flex; align-items:center; gap:9px; }
     .device-key-alt .mini-disc { width:20px; height:20px; border-radius:50%; background:
-      repeating-radial-gradient(circle at 50% 50%, #0b0b0d 0 2px, #2a2a2f 2px 3px);
-      box-shadow:inset 0 0 0 3px #dcdce2; }
+      repeating-radial-gradient(circle at 50% 50%, var(--disc-body,#0b0b0d) 0 2px, var(--disc-groove-hot,#5a5a62) 2px 3px);
+      box-shadow:inset 0 0 0 3px var(--disc-label,#dcdce2); transition:transform .25s ease; }
+    .device-key-alt .mini-disc.spin { transform:rotate(180deg); }
     .deck-info { width:min(100%,460px); margin:14px auto 0; }
     .deck-info-title { margin:0; font-size:21px; font-weight:800; letter-spacing:-.01em; color:#f5f5f7; overflow-wrap:anywhere; }
     .deck-info-sub { margin:5px 0 0; font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
@@ -930,12 +946,6 @@
             <div class="device-stage">
               <div class="vinyl-disc-layer" id="vinylDisc">
                 <svg class="vinyl-disc-svg" viewBox="0 0 320 258" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="labelPaper" x1="0" y1="0" x2="0.4" y2="1">
-                      <stop offset="0" stop-color="#f6f4ee"/>
-                      <stop offset="1" stop-color="#ddd9cf"/>
-                    </linearGradient>
-                  </defs>
                   <circle class="vinyl-body" cx="150" cy="124" r="110"/>
                   <circle class="vinyl-groove" cx="150" cy="124" r="102" stroke-width="1"/>
                   <circle class="vinyl-groove" cx="150" cy="124" r="96" stroke-width="1"/>
@@ -946,14 +956,10 @@
                   <circle class="vinyl-groove" cx="150" cy="124" r="62" stroke-width="1"/>
                   <circle class="vinyl-groove" cx="150" cy="124" r="55" stroke-width="1"/>
                   <circle class="vinyl-groove-hot" cx="150" cy="124" r="48" stroke-width="1.2"/>
+                  <g class="disc-splash" aria-hidden="true"><circle cx="254.2" cy="136.8" r="4"/><circle cx="233.6" cy="171.3" r="6"/><circle cx="209.1" cy="199.6" r="8"/><circle cx="178.1" cy="225.2" r="10"/><circle cx="138.3" cy="219.3" r="4"/><circle cx="102.7" cy="207.6" r="6"/><circle cx="67.3" cy="188.6" r="8"/><circle cx="57.5" cy="149.7" r="10"/><circle cx="54.7" cy="112.3" r="4"/><circle cx="58.6" cy="72.3" r="6"/><circle cx="90.9" cy="48.4" r="8"/><circle cx="124.3" cy="31.5" r="10"/><circle cx="162.8" cy="19.8" r="4"/><circle cx="197.3" cy="40.4" r="6"/><circle cx="225.6" cy="64.9" r="8"/><circle cx="251.2" cy="95.9" r="10"/><circle cx="224.2" cy="148.1" r="5"/><circle cx="127.7" cy="207.1" r="4"/><circle cx="74.8" cy="96.6" r="6"/><circle cx="187.0" cy="59.9" r="4"/></g>
                   <circle class="vinyl-label" cx="150" cy="124" r="39"/>
                   <circle class="vinyl-label-ring" cx="150" cy="124" r="33"/>
-                  <g clip-path="url(#labelClip)">
-                    <text class="vinyl-label-sub" x="150" y="108" text-anchor="middle">MUSIC · МУЗЫКА</text>
-                    <text class="vinyl-label-text" id="vinylLabelTitle" x="150" y="128" text-anchor="middle">—</text>
-                    <text class="vinyl-label-sub" x="150" y="145" text-anchor="middle" id="vinylLabelArtist">—</text>
-                  </g>
-                  <circle class="vinyl-spindle" cx="150" cy="124" r="4.5"/>
+                  <circle class="vinyl-spindle" cx="150" cy="124" r="5"/>
                 </svg>
               </div>
               <svg class="vinyl" viewBox="0 0 320 258" aria-hidden="true">
@@ -968,7 +974,6 @@
                     <stop offset="0.45" stop-color="rgba(255,255,255,.03)"/>
                     <stop offset="1" stop-color="rgba(255,255,255,0)"/>
                   </radialGradient>
-                  <clipPath id="labelClip"><circle cx="150" cy="124" r="35"/></clipPath>
                 </defs>
                 <circle class="vinyl-sheen" cx="150" cy="124" r="110"/>
                 <circle class="vinyl-progress" id="vinylProgressArc" cx="150" cy="124" r="112" stroke-dasharray="703.7" stroke-dashoffset="703.7"/>
@@ -980,12 +985,15 @@
                   <path class="tonearm-stylus" d="M40 166 L40 174"/>
                 </g>
               </svg>
-              <div class="fader" id="volumeFader" role="slider" tabindex="0" aria-label="Громкость"
-                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="fader-track"></span><span class="fader-knob" id="faderKnob"></span></div>
+              <div class="fader" id="speedFader" role="slider" tabindex="0" aria-label="Скорость воспроизведения"
+                   aria-valuemin="50" aria-valuemax="200" aria-valuenow="100" aria-valuetext="1.0×">
+                <span class="fader-track"></span><span class="fader-knob" id="faderKnob"></span>
+                <span class="fader-value" id="faderValue">1.0×</span>
+              </div>
             </div>
             <div class="device-keys">
               <button class="device-key device-key-main" id="deckPlayToggle" type="button" aria-label="Пуск и стоп">start stop</button>
-              <button class="device-key device-key-alt" id="deckNextTrack" type="button" aria-label="Следующий трек"><span class="mini-disc" aria-hidden="true"></span>Сменить</button>
+              <button class="device-key device-key-alt" id="deckDiscBtn" type="button" aria-label="Сменить диск"><span class="mini-disc" id="miniDiscIcon" aria-hidden="true"></span>Сменить</button>
             </div>
           </div>
           <div class="deck-info">
@@ -1351,6 +1359,7 @@
         isVip: false, vipExpires: 0, theme: 'default', customAccent: '',
         bgFlowEnabled: false, bgFlowColors: ['#d5a65d','#647c75'],
         animations: true, animationsUser: null, playerView: 'cassette', sleepMinutes: 0,
+        discSkin: 'classic', playbackRate: 1,
         queue: [], playHistory: [], sourceTracks: [], currentSource: '',
         shuffle: false, repeatMode: 'off'
       };
@@ -2642,10 +2651,6 @@
         const title = track.title || 'Без названия';
         const artist = track.uploader || 'Неизвестен';
         setHandwritten($('playerTrackTitle'), title);
-        const labelTitle = $('vinylLabelTitle');
-        if (labelTitle) labelTitle.textContent = title.length > 16 ? title.slice(0, 15) + '…' : title;
-        const labelArtist = $('vinylLabelArtist');
-        if (labelArtist) labelArtist.textContent = artist.length > 14 ? artist.slice(0, 13) + '…' : artist;
         const sub = $('playerTrackSub');
         if (sub) sub.textContent = 'Сейчас играет · ' + artist;
         $('playerStatus').textContent = 'Подключаю аудио…';
@@ -2661,6 +2666,7 @@
         audioPlayer.pause();
         audioPlayer.src = streamUrl(track);
         audioMetaForUrl = '';
+        audioPlayer.playbackRate = state.playbackRate || 1;
         audioPlayer.load();
         updatePlayerControls();
 
@@ -2942,28 +2948,58 @@
         updatePlayerControls();
       });
 
-      // Физические кнопки панели: пуск/стоп и смена трека.
+      // Скины диска: «Сменить» переключает оформление пластинки.
+      const DISC_SKINS = ['classic', 'smoke', 'snow', 'graphite', 'splash'];
+      function applyDiscSkin() {
+        const device = $('deckDevice');
+        if (!device) return;
+        const index = Math.max(0, DISC_SKINS.indexOf(state.discSkin));
+        device.setAttribute('data-disc', DISC_SKINS[index]);
+        state.discSkin = DISC_SKINS[index];
+      }
+      function nextDiscSkin() {
+        const index = Math.max(0, DISC_SKINS.indexOf(state.discSkin));
+        const next = DISC_SKINS[(index + 1) % DISC_SKINS.length];
+        state.discSkin = next;
+        applyDiscSkin();
+        savePlayerPrefs();
+        const icon = $('miniDiscIcon');
+        if (icon) {
+          icon.classList.add('spin');
+          setTimeout(() => icon.classList.remove('spin'), 260);
+        }
+      }
+      // Физические кнопки панели: пуск/стоп и смена диска.
       function bindDeviceKeys() {
         const play = $('deckPlayToggle');
         if (play) play.addEventListener('click', () => playerToggle.click());
-        const next = $('deckNextTrack');
-        if (next) next.addEventListener('click', () => playNextTrack());
+        const disc = $('deckDiscBtn');
+        if (disc) disc.addEventListener('click', () => nextDiscSkin());
       }
-      // Фейдер громкости: протягивание и стрелки с клавиатуры.
-      function bindVolumeFader() {
-        const fader = $('volumeFader');
+      // Фейдер скорости: протягивание и стрелки с клавиатуры.
+      const SPEED_MIN = 0.5;
+      const SPEED_MAX = 2.0;
+      function formatSpeed(rate) {
+        return rate.toFixed(2).replace(/0$/, '') + '×';
+      }
+      function bindSpeedFader() {
+        const fader = $('speedFader');
         const knob = $('faderKnob');
+        const readout = $('faderValue');
         if (!fader || !knob) return;
-        const apply = (value) => {
-          const v = Math.max(0, Math.min(100, value));
-          audioPlayer.volume = v / 100;
-          knob.style.top = (100 - v) + '%';
-          fader.setAttribute('aria-valuenow', String(Math.round(v)));
+        const apply = (rate) => {
+          const value = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Number(rate) || 1));
+          state.playbackRate = value;
+          audioPlayer.playbackRate = value;
+          knob.style.top = ((SPEED_MAX - value) / (SPEED_MAX - SPEED_MIN) * 100).toFixed(2) + '%';
+          fader.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+          fader.setAttribute('aria-valuetext', formatSpeed(value));
+          if (readout) readout.textContent = formatSpeed(value);
         };
         const fromEvent = (event) => {
           const rect = fader.getBoundingClientRect();
           const ratio = 1 - (event.clientY - rect.top) / Math.max(1, rect.height);
-          return Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+          return SPEED_MIN + Math.max(0, Math.min(1, ratio)) * (SPEED_MAX - SPEED_MIN);
         };
         let dragging = false;
         fader.addEventListener('pointerdown', (event) => {
@@ -2977,12 +3013,19 @@
         fader.addEventListener('pointerup', stop);
         fader.addEventListener('pointercancel', stop);
         fader.addEventListener('keydown', (event) => {
-          const step = event.key === 'ArrowUp' ? 5 : event.key === 'ArrowDown' ? -5 : 0;
+          const current = state.playbackRate || 1;
+          let step = 0;
+          if (event.key === 'ArrowUp') step = 0.05;
+          else if (event.key === 'ArrowDown') step = -0.05;
+          else if (event.key === 'PageUp') step = 0.25;
+          else if (event.key === 'PageDown') step = -0.25;
+          else if (event.key === 'Home') { event.preventDefault(); apply(SPEED_MIN); return; }
+          else if (event.key === 'End') { event.preventDefault(); apply(SPEED_MAX); return; }
           if (!step) return;
           event.preventDefault();
-          apply(Math.round(audioPlayer.volume * 100) + step);
+          apply(Math.round((current + step) * 100) / 100);
         });
-        apply(100);
+        apply(state.playbackRate || 1);
       }
       function attachCassetteGestures() {
         const el = $('deckDevice');
@@ -3050,6 +3093,8 @@
           localStorage.setItem(playerPrefsStorageKey(), JSON.stringify({
             animations: state.animations,
             animationsUser: state.animationsUser,
+            discSkin: state.discSkin,
+            playbackRate: state.playbackRate,
             playerView: state.playerView,
             sleepMinutes: state.sleepMinutes,
             shuffle: state.shuffle,
@@ -3143,6 +3188,8 @@
         try {
           const saved = JSON.parse(localStorage.getItem(playerPrefsStorageKey()) || 'null');
           if (saved && typeof saved === 'object') {
+            if (['classic', 'smoke', 'snow', 'graphite', 'splash'].includes(saved.discSkin)) state.discSkin = saved.discSkin;
+            if (typeof saved.playbackRate === 'number' && saved.playbackRate >= 0.5 && saved.playbackRate <= 2) state.playbackRate = saved.playbackRate;
             if (typeof saved.animationsUser === 'boolean') {
               state.animationsUser = saved.animationsUser;
               state.animations = saved.animationsUser;
@@ -4024,11 +4071,12 @@
       bindLyricsSheetControls();
       loadBackgroundSettings();
       attachCassetteGestures();
-      bindDeviceKeys();
-      bindVolumeFader();
       loadPlayerPrefs();
+      applyDiscSkin();
+      bindDeviceKeys();
+      bindSpeedFader();
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71383232b02a48f',t:'MTc5ODQ5MTgxMg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71383232b02a48f',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a713973a9a543224',t:'MTc5ODQ5MjYzNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a713973a9a543224',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
