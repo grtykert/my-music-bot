@@ -34,7 +34,7 @@ try:
     import lyrics_aligner
 except Exception as _aligner_error:
     lyrics_aligner = None
-    print(f"Авто-выравнивание текста недоступно: {_aligner_error!r}")
+    print(f"Модуля lyrics_aligner нет ({_aligner_error!r}) — выравнивание пойдёт через faster-whisper")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 class DummyHandler(BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
@@ -230,7 +230,9 @@ VIP_EFFECTS = ("bassboost", "8d", "slowed", "nightcore")
 VIP_REMINDER_DAYS = 3
 VIP_REMINDER_CHECK_INTERVAL = 3600
 # Полная транскрипция аудио (faster-whisper) — только если текста нет ни в одной базе
-WHISPER_TRANSCRIBE_MODEL = os.environ.get("WHISPER_MODEL", "small").strip() or "small"
+# По умолчанию base: на бесплатном Render всего 512 МБ RAM, small может не влезть.
+# На инстансе побольше точности даст WHISPER_MODEL=small в переменных окружения.
+WHISPER_TRANSCRIBE_MODEL = os.environ.get("WHISPER_MODEL", "base").strip() or "base"
 WHISPER_TRANSCRIBE_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu").strip() or "cpu"
 WHISPER_TRANSCRIBE_COMPUTE = os.environ.get("WHISPER_COMPUTE_TYPE", "int8").strip() or "int8"
 TRANSCRIBE_MAX_DURATION = int(os.environ.get("TRANSCRIBE_MAX_DURATION", "1200") or 1200)
@@ -5083,7 +5085,7 @@ def _transcribe_track_payload(track, cache_key=None, progress_callback=None):
       workdir = tempfile.mkdtemp(prefix="whisper_")
       if progress_callback:
         progress_callback("downloading")
-      _delivered, info, audio_filename, _thumb = prepare_track_with_fallback(track, workdir, "none")
+      info, audio_filename, _thumb = prepare_track_with_fallback(track, workdir, "none")
     if progress_callback:
       progress_callback("transcribing")
     with _TRANSCRIBE_SEMAPHORE:
@@ -5323,6 +5325,11 @@ def handle_miniapp_lyrics_align(handler, query_params):
   reference_duration = str((query_params.get("reference_duration") or [""])[0])[:20]
   safe_track = normalize_miniapp_track({
     "url": raw_url, "title": title, "uploader": artist, "duration": duration,
+    "source": str((query_params.get("source") or [""])[0])[:32],
+    "audius_id": str((query_params.get("audius_id") or [""])[0])[:100],
+    "id": str((query_params.get("id") or [""])[0])[:100],
+    "ia_identifier": str((query_params.get("ia_identifier") or [""])[0])[:120],
+    "ia_file_name": str((query_params.get("ia_file_name") or [""])[0])[:240],
   })
   if not safe_track:
     return api_json(handler, 400, {"error": "Ссылка на аудио не поддерживается для синхронизации."})
