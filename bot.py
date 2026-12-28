@@ -603,7 +603,14 @@ def _http_json(url, timeout=8):
     if len(raw) > 4 * 1024 * 1024:
       raise ValueError("Ответ сервиса текстов превышает 4 МБ")
     return json.loads(raw.decode("utf-8"))
-  except urllib.error.HTTPError:
+  except urllib.error.HTTPError as e:
+    # Раньше HTTP-ошибки внешних баз (403/404/429 от LRCLIB и др.) глотались
+    # молча: в Render-логе было не видно, что внешняя база вообще отказала.
+    try:
+      _host = urlparse(url).hostname or ""
+    except Exception:
+      _host = ""
+    print(f"[LYRICS-HTTP] {_host} HTTP {e.code}")
     return None
   except Exception as e:
     print(f"Ошибка запроса текста песни: {e}")
@@ -716,6 +723,188 @@ def fetch_lyrics_lyricscom(title, uploader=""):
       print(f"Не удалось получить текст с Lyrics.com: {e!r}")
   return None
 
+def _genius_slugify(value):
+  _translit = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo",
+    "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+    "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+    "ф": "f", "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch",
+    "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+  }
+  text = _clean_lyrics_text(value).casefold().replace("&", " and ")
+  text = "".join(_translit.get(ch, ch) for ch in text)
+  text = re.sub(r"[^a-z0-9]+", "-", text)
+  return text.strip("-")[:80].strip("-")
+
+def _fetch_genius_html(url, timeout=8, max_bytes=2 * 1024 * 1024):
+  request = urllib.request.Request(
+    url,
+    headers={
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9,ru;q=0.8",
+      "Referer": "https://genius.com/",
+      "Upgrade-Insecure-Requests": "1",
+      "sec-fetch-dest": "document",
+      "sec-fetch-mode": "navigate",
+      "sec-fetch-site": "same-origin",
+    },
+  )
+  try:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+      raw = response.read(max_bytes + 1)
+      if len(raw) > max_bytes:
+        print(f"[LYRICS-HTTP] genius.com страница слишком большая url={url[:120]}")
+        return None
+      charset = response.headers.get_content_charset() or "utf-8"
+    return raw.decode(charset, errors="replace")
+  except urllib.error.HTTPError as e:
+    # С серверных IP Genius нередко отвечает 403 (Cloudflare) — это должно
+    # быть видно в Render-логе, иначе fallback выглядит как «текста нет».
+    print(f"[LYRICS-HTTP] genius.com HTTP {e.code} url={url[:120]}")
+    return None
+  except Exception as e:
+    print(f"[LYRICS-HTTP] genius.com ошибка запроса: {e!r}")
+    return None
+
+def _parse_genius_lyrics_html(page):
+  """Достаёт текст из div[data-lyrics-container] страницы Genius.
+
+  Заголовки секций ([Verse], [Chorus], ...) отбрасываем: фронту нужны только
+  поющиеся строки, иначе выравнивание по голосу будет «петь» заголовки.
+  """
+  if not page:
+    return None
+  from html.parser import HTMLParser
+  class _GeniusContainerParser(HTMLParser):
+    def __init__(self):
+      super().__init__(convert_charrefs=True)
+      self.containers = []
+      self._buf = None
+      self._depth = 0
+    def handle_starttag(self, tag, attrs):
+      if self._buf is None:
+        if tag == "div" and dict(attrs).get("data-lyrics-container") == "true":
+          self._buf = []
+          self._depth = 1
+        return
+      if tag == "div":
+        self._depth += 1
+      elif tag == "br":
+        self._buf.append("\n")
+      elif tag in ("p", "h1", "h2", "h3"):
+        self._buf.append("\n")
+    def handle_endtag(self, tag):
+      if self._buf is None:
+        return
+      if tag == "div":
+        self._depth -= 1
+        if self._depth == 0:
+          self.containers.append("".join(self._buf))
+          self._buf = None
+      elif tag in ("p", "h1", "h2", "h3"):
+        self._buf.append("\n")
+    def handle_data(self, data):
+      if self._buf is not None:
+        self._buf.append(data)
+  parser = _GeniusContainerParser()
+  try:
+    parser.feed(page)
+  except Exception as e:
+    print(f"[LYRICS] Genius: не удалось разобрать страницу: {e!r}")
+    return None
+  lines = []
+  for container in parser.containers:
+    for raw_line in container.splitlines():
+      line = re.sub(r"\s+", " ", unescape(raw_line)).strip()
+      if not line:
+        continue
+      if re.fullmatch(r"\[[^\]]{1,80}\]", line):
+        continue
+      if line.casefold() in {"lyrics", "текст песни"}:
+        continue
+      lines.append(line)
+  text = "\n".join(lines).strip()
+  if len(text) < 40:
+    return None
+  return text[:12000]
+
+def fetch_lyrics_genius(title, uploader=""):
+  """Plain-текст с Genius (без таймкодов).
+
+  Тайминги для подсветки Genius не даёт: обычный текст потом выравнивает
+  существующий whisper-путь в Mini App (POST /api/lyrics/align).
+  Полный текст API Genius не отдаёт, поэтому: поиск по API (если задан
+  GENIUS_ACCESS_TOKEN) даёт точный URL страницы, без токена пробуем
+  угадать URL по слагу «исполнитель-название-lyrics».
+  """
+  artist, name = split_artist_title(title, uploader)
+  if not name:
+    return None
+  urls = []
+  token = os.environ.get("GENIUS_ACCESS_TOKEN", "").strip()
+  if token:
+    query = f"{artist} {name}".strip() or name
+    request = urllib.request.Request(
+      "https://api.genius.com/search?" + urlencode({"q": query}),
+      headers={
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": "TelegramMusicBot/1.0",
+      },
+    )
+    try:
+      with urllib.request.urlopen(request, timeout=8) as response:
+        data = json.loads(response.read(512 * 1024 + 1).decode("utf-8", errors="replace"))
+      hits = (((data or {}).get("response") or {}).get("hits") or []) if isinstance(data, dict) else []
+      expected_norm = norm_text(name)
+      blocked_words = {"translation", "translated", "перевод", "live", "remix",
+                       "karaoke", "instrumental", "acoustic", "sped", "slowed"}
+      scored = []
+      for hit in hits:
+        result = (hit or {}).get("result") or {}
+        cand_title = str(result.get("title") or "")
+        cand_artist = str((result.get("primary_artist") or {}).get("name") or "")
+        cand_url = str(result.get("url") or "")
+        if not cand_url.startswith("https://genius.com/") or not cand_title:
+          continue
+        combined_norm = norm_text(cand_title + " " + str(result.get("full_title") or "") + " " + cand_url)
+        cand_tokens = set(combined_norm.split())
+        # Переводы/live/remix-ы не нужны, если в исходном названии их нет.
+        if any(word in cand_tokens and word not in expected_norm.split() for word in blocked_words):
+          continue
+        if "sped up" in combined_norm and "sped up" not in expected_norm:
+          continue
+        title_score = _text_match_ratio(name, cand_title)
+        artist_score = _text_match_ratio(artist, cand_artist) if artist else 0.7
+        if title_score < 0.55 and artist_score < 0.55:
+          continue
+        if artist and artist_score < 0.40 and title_score < 0.85:
+          continue
+        scored.append((title_score * 0.7 + artist_score * 0.3, cand_url))
+      scored.sort(reverse=True)
+      urls.extend(url for _score, url in scored[:1])
+    except urllib.error.HTTPError as e:
+      print(f"[LYRICS-HTTP] api.genius.com HTTP {e.code}")
+    except Exception as e:
+      print(f"[LYRICS] Genius API недоступен: {e!r}")
+  artist_slug = _genius_slugify(artist)
+  title_slug = _genius_slugify(name)
+  if title_slug:
+    slug = f"{artist_slug}-{title_slug}-lyrics" if artist_slug else f"{title_slug}-lyrics"
+    urls.append("https://genius.com/" + slug)
+  urls = list(dict.fromkeys(urls))
+  for url in urls[:2]:
+    page = _fetch_genius_html(url, timeout=8)
+    if not page:
+      continue
+    text = _parse_genius_lyrics_html(page)
+    if text:
+      print(f"[LYRICS] Genius: {artist} - {name} | url={url[:120]}")
+      return text
+    print(f"[LYRICS] Genius: страница открылась, но текст не найден url={url[:120]}")
+  return None
+
 def _text_match_ratio(target, candidate):
   from difflib import SequenceMatcher
   target_norm = norm_text(target)
@@ -729,7 +918,28 @@ def _text_match_ratio(target, candidate):
   target_tokens = set(target_norm.split())
   candidate_tokens = set(candidate_norm.split())
   overlap = len(target_tokens & candidate_tokens) / max(1, len(target_tokens))
-  return max(overlap, SequenceMatcher(None, target_norm, candidate_norm).ratio())
+  best = max(overlap, SequenceMatcher(None, target_norm, candidate_norm).ratio())
+  # Русские названия часто лежат в LRCLIB латиницей (транслит) и наоборот:
+  # «Рапапам» != «Rapapam» посимвольно, но после транслитерации совпадают.
+  if re.search(r"[а-яё]", target_norm + " " + candidate_norm):
+    _translit = {
+      "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo",
+      "ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+      "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+      "ф": "f", "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch",
+      "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya",
+    }
+    def _to_latin(value):
+      return "".join(_translit.get(ch, ch) for ch in value)
+    target_lat = _to_latin(target_norm)
+    candidate_lat = _to_latin(candidate_norm)
+    if target_lat == candidate_lat:
+      return 1.0
+    if target_lat and target_lat in candidate_lat:
+      best = max(best, 0.95)
+    lat_overlap = len(set(target_lat.split()) & set(candidate_lat.split())) / max(1, len(target_lat.split()))
+    best = max(best, lat_overlap, SequenceMatcher(None, target_lat, candidate_lat).ratio())
+  return best
 
 LRC_STAMP_RE = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.,](\d{1,3}))?\]")
 LRC_OFFSET_RE = re.compile(r"\[offset:\s*([+-]?\d+)\]", re.I)
@@ -805,7 +1015,8 @@ def _duration_compatible_for_variant(item, target_duration, title, artist=""):
   expected_artist, expected_title = split_artist_title(title, artist)
   title_score = _text_match_ratio(expected_title, str(item.get("trackName") or ""))
   artist_score = _text_match_ratio(expected_artist, str(item.get("artistName") or "")) if expected_artist else 1.0
-  return title_score >= 0.88 and artist_score >= 0.72
+  # Почти точное название перевешивает uploader-каналь перезаливки.
+  return title_score >= 0.88 and (artist_score >= 0.72 or title_score >= 0.95)
 
 def _lrclib_content_score(item):
   synced = str(item.get("syncedLyrics") or "").strip()
@@ -818,7 +1029,12 @@ def _lrclib_content_score(item):
 def _lrclib_candidate_score(item, name, artist, target_duration):
   title_score = _text_match_ratio(name, str(item.get("trackName") or ""))
   artist_score = _text_match_ratio(artist, str(item.get("artistName") or "")) if artist else 0.7
-  if title_score < 0.55 or (artist and artist_score < 0.40):
+  # Uploader с SoundCloud нередко — канал перезаливки, а не настоящий автор:
+  # если название совпало сильно, чужой «исполнитель» не должен отбрасывать
+  # кандидата, которого сервер LRCLIB уже нашёл по поисковому запросу.
+  if title_score < 0.55 and artist_score < 0.55:
+    return None
+  if artist and artist_score < 0.40 and title_score < 0.85:
     return None
   item_duration = item.get("duration")
   if target_duration > 0:
@@ -863,6 +1079,13 @@ def _lrclib_find_candidates(title, artist="", duration=None):
       match_pairs = [(name, artist), (artist, name)]
   if not match_pairs:
     match_pairs = [(name, artist)]
+  if explicit_artist:
+    # Название вида «Исполнитель - Песня» разбираем дополнительно: uploader
+    # мог оказаться каналом перезаливки, и тогда настоящее имя — в названии.
+    _inf_artist, _inf_title = split_artist_title(raw_title, "")
+    if _inf_title and _inf_title.casefold() != name.casefold():
+      match_pairs.append((_inf_title, _inf_artist))
+      match_pairs.append((_inf_title, ""))
   try:
     target_duration = float(duration) if duration is not None else 0.0
   except (TypeError, ValueError):
@@ -882,7 +1105,12 @@ def _lrclib_find_candidates(title, artist="", duration=None):
     query_variants.extend(_lrclib_query_variants(raw_title, ""))
   if artist and raw_title != name:
     query_variants.extend([f"{name} {artist}", f"{artist} {name}"])
-  query_variants = list(dict.fromkeys(q for q in query_variants if q))[:5]
+  _ia, _it = split_artist_title(raw_title, "")
+  if _it and _it.casefold() != name.casefold():
+    if _ia:
+      query_variants.append(f"{_ia} {_it}")
+    query_variants.append(_it)
+  query_variants = list(dict.fromkeys(q for q in query_variants if q))[:6]
   for query in query_variants:
     result = _http_json("https://lrclib.net/api/search?" + urlencode({"q": query}), timeout=8)
     if isinstance(result, list):
@@ -911,6 +1139,10 @@ def _lrclib_find_candidates(title, artist="", duration=None):
     # «чужая» версия с чуть более близкой длительностью, но другим вступлением.
     bucket = 0 if duration_delta <= 3 else 1 if duration_delta <= 10 else 2
     scored.append((bucket, duration_delta, -score, item))
+  if unique and not scored:
+    # LRCLIB что-то нашёл, но наш фильтр всё отрезал — это видно теперь в логе,
+    # иначе казалось, что «текста в базе точно нет».
+    print(f"[LYRICS] LRCLIB вернул {len(unique)} вариант(ов), все отсеяны фильтром: artist={artist!r} name={name!r} dur={target_duration}")
   scored.sort(key=lambda entry: (entry[0], entry[2], entry[1]))
   return [item for _, _, _, item in scored], target_duration
 
@@ -959,6 +1191,8 @@ def fetch_lyrics_detailed(title, uploader="", duration=None):
         plain = str(data["lyrics"]).strip()[:12000]
     except Exception as e:
       print(f"lyrics.ovh недоступен: {e!r}")
+  if not plain and not synced:
+    plain = fetch_lyrics_genius(title, uploader) or None
   if not plain and not synced:
     plain = fetch_lyrics_lyricscom(title, uploader) or None
   return plain, synced, real_duration
@@ -5505,6 +5739,10 @@ def handle_miniapp_lyrics(handler, query_params):
               plain = str(fallback["lyrics"]).strip()[:12000]
           except Exception as e:
             print(f"lyrics.ovh недоступен: {e!r}")
+      if not plain:
+        plain = fetch_lyrics_genius(title, artist)
+        if plain:
+          plain_source = "genius"
       if not plain:
         plain = fetch_lyrics_lyricscom(title, artist)
       if plain:
