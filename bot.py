@@ -5417,6 +5417,7 @@ def handle_miniapp_lyrics(handler, query_params):
   try:
     selected = None
     candidates = []
+    raw_candidates = []
     base_payload = _lyrics_cache_get(_lyrics_cache_key(title, artist, ref_duration, track_url)) if selected_id else None
     if selected_id:
       # ID must belong to this track's candidate set; never let a caller use the
@@ -5448,6 +5449,7 @@ def handle_miniapp_lyrics(handler, query_params):
         return api_json(handler, 404, {"error": "Выбранная версия не совпадает с длительностью трека."})
     else:
       candidates, target_duration = _lrclib_find_candidates(title, artist, ref_duration)
+      raw_candidates = list(candidates)
       accepted = candidates
       if target_duration > 0:
         accepted = [item for item in candidates
@@ -5475,23 +5477,35 @@ def handle_miniapp_lyrics(handler, query_params):
     if selected:
       payload = _lyrics_api_payload(selected, source="lrclib", alternatives=alternatives)
     else:
-      # Preserve the previous plain-text fallback providers without repeating LRCLIB search.
-      fallback_artist, fallback_title = split_artist_title(title, artist)
+      # Plain-текст лучшего совпадения LRCLIB показываем даже если длительность
+      # версии не совпала с треком: текст появится (приблизительно, дальше его
+      # подровняет авто-выравнивание), а не «не найден в базе».
       plain = None
-      if fallback_artist and fallback_title:
-        try:
-          fallback = _http_json(
-            "https://api.lyrics.ovh/v1/" + quote(fallback_artist, safe="") + "/" + quote(fallback_title, safe=""),
-            timeout=6,
-          )
-          if isinstance(fallback, dict) and fallback.get("lyrics"):
-            plain = str(fallback["lyrics"]).strip()[:12000]
-        except Exception as e:
-          print(f"lyrics.ovh недоступен: {e!r}")
+      plain_source = "lyrics"
+      if raw_candidates:
+        best = raw_candidates[0]
+        plain = (
+          str(best.get("plainLyrics") or "").strip()
+          or _lrc_to_plain_text(str(best.get("syncedLyrics") or ""))
+        ).strip()[:12000] or None
+        if plain:
+          plain_source = "lrclib"
+      if not plain:
+        fallback_artist, fallback_title = split_artist_title(title, artist)
+        if fallback_artist and fallback_title:
+          try:
+            fallback = _http_json(
+              "https://api.lyrics.ovh/v1/" + quote(fallback_artist, safe="") + "/" + quote(fallback_title, safe=""),
+              timeout=6,
+            )
+            if isinstance(fallback, dict) and fallback.get("lyrics"):
+              plain = str(fallback["lyrics"]).strip()[:12000]
+          except Exception as e:
+            print(f"lyrics.ovh недоступен: {e!r}")
       if not plain:
         plain = fetch_lyrics_lyricscom(title, artist)
       if plain:
-        payload = _lyrics_api_payload(plain=plain, source="lyrics")
+        payload = _lyrics_api_payload(plain=plain, source=plain_source)
     if payload:
       _lyrics_cache_set(cache_key, payload)
       if _is_soundcloud_url(track_url) and not selected_id:
@@ -5505,7 +5519,8 @@ def handle_miniapp_lyrics(handler, query_params):
   payload = _lyrics_api_payload(
     plain=f"Текст песни «{_clean_lyrics_text(title)}» не найден в базе.", source="none"
   )
-  _lyrics_cache_set(cache_key, payload)
+  # Пустой результат НЕ кэшируем: иначе на 6 часов текст «залипал» как отсутствующий,
+  # даже когда фоновый парсинг описания SoundCloud или запрос с верной длительностью его находили.
   api_json(handler, 200, payload)
 
 def download_track_for_miniapp(user_id, track, effect="none"):
