@@ -697,9 +697,16 @@
     /* Слабое устройство: крутилка и тонарм остаются (compositor-only). */
     body.no-motion #playerDock.is-playing .vinyl-disc-layer { animation:vinylSpin 2.8s linear infinite !important; }
     body.no-motion #playerDock .tonearm { transition:transform .55s cubic-bezier(.22,.85,.3,1) !important; }
+    body.no-motion #playerDock .fader-knob { transition:top .18s cubic-bezier(.2,.8,.3,1) !important; }
+    body.no-motion #playerDock .mini-disc { transition:transform .25s ease !important; }
     /* Явный запрет анимаций в настройках останавливает и их. */
     body.no-anim #playerDock.is-playing .vinyl-disc-layer { animation:none !important; }
     body.no-anim #playerDock .tonearm { transition:none !important; }
+    body.no-anim #playerDock .fader-knob { transition:none !important; }
+    body.no-anim #playerDock .mini-disc { transition:none !important; }
+    /* При перетаскивании ползунок идёт за пальцем без задержки. */
+    body.no-motion #playerDock .fader.dragging .fader-knob,
+    body.no-anim #playerDock .fader.dragging .fader-knob { transition:none !important; }
     .vinyl-body { fill:var(--disc-body); }
     .vinyl-groove { fill:none; stroke:var(--disc-groove); }
     .vinyl-groove-hot { fill:none; stroke:var(--disc-groove-hot); }
@@ -729,7 +736,9 @@
       box-shadow:inset 0 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.08); }
     .fader-knob { position:absolute; left:50%; width:18px; height:26px; margin-left:-9px; border-radius:5px;
       background:linear-gradient(180deg,#6f6f77,#2c2c31 52%,#1a1a1e); border:1px solid rgba(255,255,255,.16);
-      box-shadow:0 3px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.28); }
+      box-shadow:0 3px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.28);
+      transition:top .18s cubic-bezier(.2,.8,.3,1); }
+    .fader.dragging .fader-knob { transition:none; }
     .fader-knob::after { content:""; position:absolute; left:3px; right:3px; top:50%; height:2px; margin-top:-1px;
       background:rgba(0,0,0,.55); box-shadow:0 1px 0 rgba(255,255,255,.14); }
     .device-keys { position:relative; display:flex; align-items:center; gap:12px; margin:12px 4px 2px; }
@@ -2982,19 +2991,68 @@
       function formatSpeed(rate) {
         return rate.toFixed(2).replace(/0$/, '') + '×';
       }
+      // Плавная смена скорости: рамп playbackRate + короткое приглушение,
+      // чтобы смена темпа не давала щелчка и не «прыгала» по звуку.
+      let rateRampFrame = 0;
+      let volumeRestoreFrame = 0;
+      let baseVolume = 1;
+      function cancelRateRamp() {
+        if (rateRampFrame) { cancelAnimationFrame(rateRampFrame); rateRampFrame = 0; }
+      }
+      function cancelVolumeRestore() {
+        if (volumeRestoreFrame) { cancelAnimationFrame(volumeRestoreFrame); volumeRestoreFrame = 0; }
+      }
+      function duckVolume(level, duration) {
+        cancelVolumeRestore();
+        const from = audioPlayer.volume;
+        const target = Math.max(0, Math.min(1, baseVolume * level));
+        const start = performance.now();
+        const step = (now) => {
+          const k = Math.min(1, (now - start) / duration);
+          audioPlayer.volume = from + (target - from) * k;
+          if (k < 1) volumeRestoreFrame = requestAnimationFrame(step);
+          else volumeRestoreFrame = 0;
+        };
+        volumeRestoreFrame = requestAnimationFrame(step);
+      }
+      function rampPlaybackRate(target, duration) {
+        cancelRateRamp();
+        const from = Number(audioPlayer.playbackRate) || 1;
+        const to = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Number(target) || 1));
+        if (Math.abs(from - to) < 0.005) { audioPlayer.playbackRate = to; return; }
+        // Чем больше ход, тем длиннее рамп — темп всегда «плывёт», а не меняется рывком.
+        const span = Math.max(0.12, (duration || 0.14 + 340 * Math.abs(to - from)) / 1000);
+        const start = performance.now();
+        duckVolume(0.45, 80);
+        const step = (now) => {
+          const t = Math.min(1, (now - start) / (span * 1000));
+          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          audioPlayer.playbackRate = from + (to - from) * eased;
+          if (t < 1) {
+            rateRampFrame = requestAnimationFrame(step);
+          } else {
+            rateRampFrame = 0;
+            audioPlayer.playbackRate = to;
+            duckVolume(1, 200);
+          }
+        };
+        rateRampFrame = requestAnimationFrame(step);
+      }
       function bindSpeedFader() {
         const fader = $('speedFader');
         const knob = $('faderKnob');
         const readout = $('faderValue');
         if (!fader || !knob) return;
-        const apply = (rate) => {
+        baseVolume = Math.max(0.05, Math.min(1, audioPlayer.volume || 1));
+        const apply = (rate, smooth) => {
           const value = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Number(rate) || 1));
           state.playbackRate = value;
-          audioPlayer.playbackRate = value;
           knob.style.top = ((SPEED_MAX - value) / (SPEED_MAX - SPEED_MIN) * 100).toFixed(2) + '%';
           fader.setAttribute('aria-valuenow', String(Math.round(value * 100)));
           fader.setAttribute('aria-valuetext', formatSpeed(value));
           if (readout) readout.textContent = formatSpeed(value);
+          if (smooth) rampPlaybackRate(value, 0);
+          else audioPlayer.playbackRate = value;
         };
         const fromEvent = (event) => {
           const rect = fader.getBoundingClientRect();
@@ -3004,16 +3062,22 @@
         let dragging = false;
         fader.addEventListener('pointerdown', (event) => {
           dragging = true;
+          fader.classList.add('dragging');
           try { fader.setPointerCapture(event.pointerId); } catch (_) {}
-          apply(fromEvent(event));
+          apply(fromEvent(event), true);
           event.preventDefault();
         });
-        fader.addEventListener('pointermove', (event) => { if (dragging) apply(fromEvent(event)); });
-        const stop = () => { dragging = false; };
+        fader.addEventListener('pointermove', (event) => { if (dragging) apply(fromEvent(event), true); });
+        const stop = () => {
+          if (!dragging) return;
+          dragging = false;
+          fader.classList.remove('dragging');
+          rampPlaybackRate(state.playbackRate || 1, 0);
+        };
         fader.addEventListener('pointerup', stop);
         fader.addEventListener('pointercancel', stop);
         fader.addEventListener('keydown', (event) => {
-          const current = state.playbackRate || 1;
+          const current = Number(audioPlayer.playbackRate) || state.playbackRate || 1;
           let step = 0;
           if (event.key === 'ArrowUp') step = 0.05;
           else if (event.key === 'ArrowDown') step = -0.05;
@@ -3023,9 +3087,9 @@
           else if (event.key === 'End') { event.preventDefault(); apply(SPEED_MAX); return; }
           if (!step) return;
           event.preventDefault();
-          apply(Math.round((current + step) * 100) / 100);
+          apply(Math.round((current + step) * 100) / 100, true);
         });
-        apply(state.playbackRate || 1);
+        apply(state.playbackRate || 1, false);
       }
       function attachCassetteGestures() {
         const el = $('deckDevice');
@@ -3243,13 +3307,22 @@
         if (duration) audioPlayer.currentTime = (Number(playerSeek.value) / 1000) * duration;
       });
       audioPlayer.addEventListener('timeupdate', updatePlayerControls);
+      // Темп меняем с сохранением высоты тона — как у пионерского фейдера.
+      try { audioPlayer.preservesPitch = true; } catch (_) {}
+      try { audioPlayer.mozPreservesPitch = true; } catch (_) {}
+      let rateSyncTimer = null;
       audioPlayer.addEventListener('ratechange', () => {
-        // Перемасштабируем LRC при изменении скорости, не сдвигая пользовательскую
-        // поправку на ±0.5 с вместе с playbackRate.
-        if (lyricBaseTimes.length) applyLyricShift();
-        lyricActiveIndex = -1;
-        renderInlineLyrics();
-        renderLyricsSheet(true);
+        // Во время рампы события идут каждым кадром — пересчитываем текст один раз в конце.
+        if (rateSyncTimer) clearTimeout(rateSyncTimer);
+        rateSyncTimer = setTimeout(() => {
+          rateSyncTimer = null;
+          // Перемасштабируем LRC при изменении скорости, не сдвигая пользовательскую
+          // поправку на ±0.5 с вместе с playbackRate.
+          if (lyricBaseTimes.length) applyLyricShift();
+          lyricActiveIndex = -1;
+          renderInlineLyrics();
+          renderLyricsSheet(true);
+        }, 160);
       });
       function noteAudioMetadata() {
         const track = state.nowPlaying;
@@ -4078,5 +4151,5 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a713973a9a543224',t:'MTc5ODQ5MjYzNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a713973a9a543224',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a713b92d9d1c8bd9',t:'MTc5ODQ5NDAyNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a713b92d9d1c8bd9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
