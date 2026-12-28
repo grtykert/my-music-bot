@@ -278,6 +278,8 @@
     .sync-chip.approx { color:#f2c66d; border-color:#f2c66d55; }
     .sync-chip.voice { color:#8ecbff; border-color:#8ecbff66; }
     .sync-chip.busy { opacity:.65; pointer-events:none; }
+    .sync-chip[hidden], .primary-btn[hidden] { display:none !important; }
+    .sync-chip:disabled, .primary-btn:disabled { opacity:.6; }
     .sync-shift { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:999px; }
     .sync-shift button { width:auto; min-width:46px; height:26px; padding:0 7px; border:0; border-radius:999px; background:color-mix(in srgb,var(--text) 8%,transparent); color:var(--text); font-size:11px; font-weight:800; cursor:pointer; }
     .sync-shift button:active { background:var(--accent-grad); color:white; }
@@ -535,6 +537,8 @@
           <li><span>🌈</span><div><strong>Свой акцентный цвет</strong> приложения и VIP-темы оформления</div></li>
           <li><span>🎚</span><div><strong>Bass Boost, 8D, Slowed & Nightcore</strong> при скачивании</div></li>
           <li><span>🎨</span><div><strong>Эксклюзивные VIP-темы</strong> оформления интерфейса</div></li>
+          <li><span>🎁</span><div><strong>Подарочный VIP</strong> друзьям за Telegram Stars</div></li>
+          <li><span>🎤</span><div><strong>Распознавание текста</strong> из аудио, если текста нет в базе</div></li>
         </ul>
 
         <div id="vipStatusText" style="margin:10px 0; font-weight:800; color:#fbbf24;"></div>
@@ -552,6 +556,20 @@
           </div>
         </div>
         <p class="subtitle" style="margin-top:12px; font-size:12px;">Покупка продлевает уже активную подписку.</p>
+
+        <div class="vip-plans" style="margin-top:10px;">
+          <div class="vip-plan-card" id="giftVipWeek" role="button" tabindex="0">
+            <strong>🎁 Подарок: 1 неделя</strong>
+            <div class="price">50 ⭐</div>
+            <small>другу по его Telegram ID</small>
+          </div>
+          <div class="vip-plan-card" id="giftVipMonth" role="button" tabindex="0">
+            <strong>🎁 Подарок: 1 месяц</strong>
+            <div class="price">150 ⭐</div>
+            <small>Выгода 25%</small>
+          </div>
+        </div>
+        <p class="subtitle" style="margin-top:12px; font-size:12px;">Подарочный VIP начисляется указанному пользователю сразу после оплаты.</p>
       </div>
     </section>
 
@@ -638,6 +656,7 @@
     <div class="modal-card">
       <h3 id="lyricsTitle" style="margin:0;">📜 Текст песни</h3>
       <div class="lyrics-box" id="lyricsBody">Загрузка слов песни...</div>
+      <button class="primary-btn" style="margin-top:10px;" id="transcribeModalBtn" type="button" hidden>🎤 Распознать текст из аудио</button>
       <button class="primary-btn" style="margin-top:10px;" id="closeLyricsBtn" type="button">Закрыть</button>
     </div>
   </div>
@@ -664,6 +683,7 @@
         <button type="button" class="shift-value" id="lyricShiftReset" title="Сбросить коррекцию">Сбросить</button>
       </span>
       <button type="button" class="sync-chip" id="lyricAlternativesButton" hidden>Другая версия текста</button>
+      <button type="button" class="sync-chip" id="transcribeLyricsButton" hidden>🎤 Распознать из аудио</button>
       <div class="lyrics-alt-list" id="lyricAlternativesList" hidden></div>
     </div>
   </div>
@@ -709,6 +729,7 @@
       const initData = tg && tg.initData ? tg.initData : '';
       let toastTimer;
       let targetDownloadTrack = null;
+      let lyricsModalTrack = null;
       let inlineLyricLines = [];
       let inlineLyricTimes = [];
       let inlineLyricsFor = '';
@@ -1190,6 +1211,7 @@
           applied = true;
         }
         if (applied) {
+          updateTranscribeLyricsButton(false);
           // Данные уже пришли из выравнивания по голосу — сохраняем статус.
           if (data.voiceAligned) {
             lyricSyncQuality = 'voice';
@@ -1213,6 +1235,7 @@
         lyricActiveIndex = -1;
         lyricAlternatives = [];
         renderLyricAlternatives();
+        updateTranscribeLyricsButton(false);
         const inlineBox = $('inlineLyrics');
         inlineBox.replaceChildren();
         inlineBox.dataset.approx = 'false';
@@ -1285,6 +1308,59 @@
       }
 
       // ---------- ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА ----------
+      function updateTranscribeLyricsButton(show) {
+        const btn = $('transcribeLyricsButton');
+        if (btn) btn.hidden = !show;
+      }
+
+      // Полная транскрипция: сервер качает аудио и распознаёт вокал (faster-whisper),
+      // задача выполняется в фоне — поллим статус, пока не придёт авто-LRC.
+      async function requestTranscription(track) {
+        if (!track || !track.url) throw new Error('Сначала включи трек.');
+        const started = await api('/api/lyrics/transcribe', {
+          method: 'POST',
+          body: JSON.stringify({ track })
+        });
+        let payload = started && started.status === 'done' ? started.result : null;
+        const jobId = started && started.job_id;
+        if (!payload && !jobId) throw new Error('Не удалось запустить распознавание текста.');
+        while (!payload) {
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          const statusData = await api(`/api/lyrics/transcribe/status?job_id=${encodeURIComponent(jobId)}`);
+          if (statusData.status === 'done') payload = statusData.result;
+          else if (statusData.status === 'error') throw new Error(statusData.error || 'Не удалось распознать текст из аудио.');
+        }
+        return payload;
+      }
+
+      async function transcribeCurrentLyrics() {
+        const track = state.nowPlaying;
+        if (!track) return;
+        const trackUrl = track.url;
+        const btn = $('transcribeLyricsButton');
+        if (btn) { btn.disabled = true; btn.textContent = '🎤 Распознаю…'; }
+        setInlineLyricsMessage('🎤 Распознаю текст из аудио… это может занять несколько минут', true);
+        try {
+          const payload = await requestTranscription(track);
+          if (state.nowPlaying?.url !== trackUrl) return;
+          const parsed = parseLyricsResponse(payload);
+          if (!parsed) throw new Error('Whisper не вернул текст для этого трека.');
+          lyricsPrefetch[trackUrl] = payload;
+          lyricsConfirmed[trackUrl] = { data: parsed, sourceDuration: parsed.sourceDuration };
+          updateTranscribeLyricsButton(false);
+          applyLyricsData(track, parsed, parsed.sourceDuration);
+          notify('🎤 Текст распознан из аудио!');
+        } catch (error) {
+          if (state.nowPlaying?.url === trackUrl) {
+            setInlineLyricsMessage('Текст песни не найден в базе');
+            updateTranscribeLyricsButton(true);
+          }
+          notify(error.message || 'Не удалось распознать текст из аудио.');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '🎤 Распознать из аудио'; }
+        }
+      }
+
       function buildLyricsSheet() {
         const body = $('lyricsSheetBody');
         if (!body) return;
@@ -1399,6 +1475,7 @@
           const list = $('lyricAlternativesList');
           list.hidden = !list.hidden;
         });
+        $('transcribeLyricsButton').addEventListener('click', transcribeCurrentLyrics);
         $('lyricSyncChip').addEventListener('click', () => {
           if (!state.nowPlaying) return;
           if (lyricSyncQuality === 'voice') {
@@ -1542,11 +1619,13 @@
         if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
         if (!result) {
           setInlineLyricsMessage('Не удалось загрузить текст песни');
+          updateTranscribeLyricsButton(true);
           return;
         }
         let parsed = parseLyricsResponse(result);
         if (!parsed) {
           setInlineLyricsMessage('Текст песни не найден в базе');
+          updateTranscribeLyricsButton(true);
           return;
         }
         // Ответ мог прийти по устаревшей/неточной длительности: сразу перезапрашиваем
@@ -1666,6 +1745,7 @@
         const lines = splitLyricText(lyrics);
         if (!lines.length) {
           setInlineLyricsMessage('Текст песни не найден в базе');
+          updateTranscribeLyricsButton(true);
           return;
         }
         lyricBaseLines = lines;
@@ -2197,6 +2277,42 @@
       $('buyVipWeek').addEventListener('click', () => buyVip('week', $('buyVipWeek')));
       $('buyVipMonth').addEventListener('click', () => buyVip('month', $('buyVipMonth')));
 
+      // ПОДАРОЧНЫЙ VIP: спрашиваем Telegram ID друга и открываем Stars-счёт на него
+      async function buyGiftVip(plan, card) {
+        if (!tg || !tg.openInvoice) {
+          notify('Обнови Telegram или подари VIP командой /giftvip в боте.');
+          return;
+        }
+        const recipient = await askName('🎁 Кому подарить VIP?', 'Telegram ID друга (только цифры)');
+        if (!recipient) return;
+        if (!/^\d{5,15}$/.test(recipient)) {
+          notify('Нужен числовой Telegram ID. В боте работает и так: /giftvip @username 30');
+          return;
+        }
+        card.classList.add('busy');
+        try {
+          const res = await api('/api/gift-invoice', {
+            method: 'POST',
+            body: JSON.stringify({ plan, recipient_id: recipient })
+          });
+          tg.openInvoice(res.invoice_url, (status) => {
+            card.classList.remove('busy');
+            if (status === 'paid') {
+              notify('🎁 Подарок оплачен! VIP начислен указанному пользователю.');
+            } else if (status === 'failed') {
+              notify('❌ Не удалось оплатить подарок. Попробуй ещё раз.');
+            } else if (status === 'cancelled') {
+              notify('Оплата подарка отменена.');
+            }
+          });
+        } catch (e) {
+          card.classList.remove('busy');
+          notify(e.message);
+        }
+      }
+      $('giftVipWeek').addEventListener('click', () => buyGiftVip('week', $('giftVipWeek')));
+      $('giftVipMonth').addEventListener('click', () => buyGiftVip('month', $('giftVipMonth')));
+
       function formatDuration(seconds) {
         if (!Number.isFinite(Number(seconds))) return '';
         const n = Number(seconds);
@@ -2205,6 +2321,13 @@
 
       // Полный текст песни доступен всем пользователям.
       async function openLyrics(track) {
+        lyricsModalTrack = track;
+        const transcribeBtn = $('transcribeModalBtn');
+        if (transcribeBtn) {
+          transcribeBtn.hidden = true;
+          transcribeBtn.disabled = false;
+          transcribeBtn.textContent = '🎤 Распознать текст из аудио';
+        }
         $('lyricsTitle').textContent = `Текст песни · ${track.title || 'Без названия'}`;
         $('lyricsBody').textContent = 'Ищу текст песни в базе…';
         $('lyricsModal').classList.add('open');
@@ -2233,14 +2356,36 @@
             });
           } else {
             const plain = document.createElement('div');
-            plain.textContent = res.plain || res.lyrics || 'Текст для этой песни не найден.';
+            const plainText = res.plain || res.lyrics || '';
+            plain.textContent = plainText || 'Текст для этой песни не найден.';
             body.append(plain);
+            if (transcribeBtn) {
+              transcribeBtn.hidden = !(res.source === 'none' || !plainText || /не найден/i.test(plainText));
+            }
           }
         } catch (e) {
           $('lyricsBody').textContent = e.message;
         }
       }
       $('closeLyricsBtn').onclick = () => $('lyricsModal').classList.remove('open');
+      $('transcribeModalBtn').addEventListener('click', async () => {
+        const track = lyricsModalTrack;
+        if (!track) return;
+        const btn = $('transcribeModalBtn');
+        btn.disabled = true;
+        btn.textContent = '🎤 Распознаю… несколько минут';
+        $('lyricsBody').textContent = '🎤 Скачиваю аудио и распознаю текст…';
+        try {
+          await requestTranscription(track);
+          notify('🎤 Текст распознан из аудио!');
+          await openLyrics(track);
+        } catch (e) {
+          $('lyricsBody').textContent = e.message || 'Не удалось распознать текст из аудио.';
+          btn.disabled = false;
+          btn.hidden = false;
+          btn.textContent = '🎤 Распознать текст из аудио';
+        }
+      });
       $('lyricsModal').addEventListener('click', e => { if (e.target === $('lyricsModal')) $('lyricsModal').classList.remove('open'); });
 
       // СКАЧИВАНИЕ С АУДИОЭФФЕКТАМИ
