@@ -906,11 +906,13 @@ def _lrclib_find_candidates(title, artist="", duration=None):
       duration_delta = abs(float(item.get("duration")) - target_duration) if target_duration > 0 else 0.0
     except (TypeError, ValueError):
       duration_delta = float("inf")
-    # При известной длительности ближайшая версия всегда выше; качество текста
-    # и совпадение названия разрешают только ничьи/отсутствующую длительность.
-    scored.append((duration_delta, -score, item))
-  scored.sort(key=lambda entry: (entry[0], entry[1]))
-  return [item for _, _, item in scored], target_duration
+    # Длительность решает только грубо (бакеты 3/10 сек): внутри бакета важнее
+    # совпадение названия/исполнителя и качество текста — иначе выбиралась
+    # «чужая» версия с чуть более близкой длительностью, но другим вступлением.
+    bucket = 0 if duration_delta <= 3 else 1 if duration_delta <= 10 else 2
+    scored.append((bucket, duration_delta, -score, item))
+  scored.sort(key=lambda entry: (entry[0], entry[2], entry[1]))
+  return [item for _, _, _, item in scored], target_duration
 
 def _lrclib_item_by_id(record_id):
   value = str(record_id or "").strip()
@@ -5065,7 +5067,7 @@ def _transcribe_audio_file(audio_path):
     audio_path,
     beam_size=1,
     vad_filter=True,
-    vad_parameters={"min_silence_duration_ms": 300},
+    vad_parameters={"threshold": 0.35, "min_speech_duration_ms": 100, "min_silence_duration_ms": 300},
     condition_on_previous_text=False,
     word_timestamps=False,
   )
@@ -5392,6 +5394,7 @@ def handle_miniapp_lyrics(handler, query_params):
   track_url = str((query_params.get("url") or [""])[0])[:1000]
   selected_id = str((query_params.get("id") or [""])[0]).strip()
   cache_key = _lyrics_cache_key(title, artist, ref_duration, track_url) + ("|id:" + selected_id if selected_id else "")
+  raw_candidates = []
   cached = _lyrics_cache_get(cache_key)
   if cached:
     return api_json(handler, 200, cached)
@@ -5507,6 +5510,7 @@ def handle_miniapp_lyrics(handler, query_params):
       if plain:
         payload = _lyrics_api_payload(plain=plain, source=plain_source)
     if payload:
+      print(f"[LYRICS] {payload.get('source')} {artist} - {title} | format={payload.get('format')} dur={ref_duration} url={track_url[:80]}")
       _lyrics_cache_set(cache_key, payload)
       if _is_soundcloud_url(track_url) and not selected_id:
         _schedule_soundcloud_lyrics(track_url, cache_key)
@@ -5521,6 +5525,7 @@ def handle_miniapp_lyrics(handler, query_params):
   )
   # Пустой результат НЕ кэшируем: иначе на 6 часов текст «залипал» как отсутствующий,
   # даже когда фоновый парсинг описания SoundCloud или запрос с верной длительностью его находили.
+  print(f"[LYRICS] не найден: {artist} - {title} | dur={ref_duration} candidates={len(raw_candidates or [])} url={track_url[:80]}")
   api_json(handler, 200, payload)
 
 def download_track_for_miniapp(user_id, track, effect="none"):
@@ -5643,6 +5648,24 @@ def handle_miniapp_post(handler, path, payload):
     del settings["playlists"][100:]
     request_save()
     return api_json(handler, 200, {"ok": True, "playlists": settings["playlists"]})
+  if path == "/api/lyrics/align":
+    # POST-вариант выравнивания: текст длинных песен не влезает в GET-URL
+    # (кириллица в percent-encoding превышает лимит длины адреса).
+    track_obj = payload.get("track") if isinstance(payload.get("track"), dict) else {}
+    flat_params = {
+      "title": [str(track_obj.get("title") or payload.get("title") or "")[:200]],
+      "artist": [str(track_obj.get("uploader") or track_obj.get("artist") or payload.get("artist") or "")[:120]],
+      "url": [str(track_obj.get("url") or payload.get("url") or "")[:1000]],
+      "text": [str(payload.get("text") or "")[:12000]],
+      "duration": [str(track_obj.get("duration") if track_obj.get("duration") is not None else payload.get("duration") or "")[:20]],
+      "reference_duration": [str(payload.get("reference_duration") or "")[:20]],
+      "source": [str(track_obj.get("source") or payload.get("source") or "")[:32]],
+      "audius_id": [str(track_obj.get("audius_id") or "")[:100]],
+      "id": [str(track_obj.get("id") or "")[:100]],
+      "ia_identifier": [str(track_obj.get("ia_identifier") or "")[:120]],
+      "ia_file_name": [str(track_obj.get("ia_file_name") or "")[:240]],
+    }
+    return handle_miniapp_lyrics_align(handler, flat_params)
   if path == "/api/lyrics/transcribe":
     if not miniapp_is_subscribed(user_id):
       return api_json(handler, 403, {
