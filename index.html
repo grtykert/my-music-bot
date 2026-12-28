@@ -871,6 +871,7 @@
       let lyricAlternatives = [];
       let lyricMappedDuration = 0;
       let lyricsUnavailable = false; // текст не нашёлся: шит показывает подсказку, а не «Загрузка…»
+      let autoTranscribeTimer = null; // автозапуск распознавания, если трек слушается дольше ~12 сек
 
       function lyricShiftStorageKey() {
         const track = state.nowPlaying || {};
@@ -1099,6 +1100,10 @@
         if (duration > 60 && times.length >= 4 && times[times.length - 1] < duration * 0.25) return true;
         // 6) Метки «прилипли» к вступлению, а трек длинный.
         if (duration > 90 && times.length >= 4 && times[times.length - 1] < 25) return true;
+        // 7) Первая строка стоит на 0:00 при длинном треке — почти всегда текст раньше вокала.
+        if (duration >= 75 && times[0] <= 0.05) return true;
+        // 8) Первая строка слишком поздно.
+        if (duration >= 60 && times[0] > duration * 0.35) return true;
         return false;
       }
 
@@ -1325,7 +1330,7 @@
 
       // Полная транскрипция: сервер качает аудио и распознаёт вокал (faster-whisper),
       // задача выполняется в фоне — поллим статус, пока не придёт авто-LRC.
-      async function requestTranscription(track) {
+      async function requestTranscription(track, isStale) {
         if (!track || !track.url) throw new Error('Сначала включи трек.');
         const started = await api('/api/lyrics/transcribe', {
           method: 'POST',
@@ -1336,6 +1341,11 @@
         if (!payload && !jobId) throw new Error('Не удалось запустить распознавание текста.');
         while (!payload) {
           await new Promise(resolve => setTimeout(resolve, 3000));
+          if (isStale && isStale()) {
+            const aborted = new Error('aborted');
+            aborted.aborted = true;
+            throw aborted;
+          }
           const statusData = await api(`/api/lyrics/transcribe/status?job_id=${encodeURIComponent(jobId)}`);
           if (statusData.status === 'done') payload = statusData.result;
           else if (statusData.status === 'error') throw new Error(statusData.error || 'Не удалось распознать текст из аудио.');
@@ -1343,10 +1353,38 @@
         return payload;
       }
 
+      // Если текст в базах не нашёлся, а трек продолжают слушать — распознаём сами,
+      // без нажатий. Задача на сервере всё равно закэшируется для повторных включений.
+      function scheduleAutoTranscribe(track, token) {
+        clearTimeout(autoTranscribeTimer);
+        autoTranscribeTimer = setTimeout(async () => {
+          if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+          if (inlineLyricLines.length) return;
+          setInlineLyricsMessage('🎤 Текст не найден в базе — распознаю из аудио, это займёт несколько минут…', true);
+          updateTranscribeLyricsButton(true);
+          try {
+            const payload = await requestTranscription(track, () => token !== lyricFetchToken || state.nowPlaying?.url !== track.url);
+            if (token !== lyricFetchToken || state.nowPlaying?.url !== track.url) return;
+            const parsed = parseLyricsResponse(payload);
+            if (!parsed) throw new Error('Whisper не вернул текст для этого трека.');
+            lyricsPrefetch[track.url] = payload;
+            lyricsConfirmed[track.url] = { data: parsed, sourceDuration: parsed.sourceDuration };
+            applyLyricsData(track, parsed, parsed.sourceDuration);
+          } catch (error) {
+            if (error && error.aborted) return;
+            if (token === lyricFetchToken && state.nowPlaying?.url === track.url) {
+              setInlineLyricsMessage('Текст песни не найден в базе');
+              updateTranscribeLyricsButton(true);
+            }
+          }
+        }, 12000);
+      }
+
       async function transcribeCurrentLyrics() {
         const track = state.nowPlaying;
         if (!track) return;
         const trackUrl = track.url;
+        clearTimeout(autoTranscribeTimer);
         const btn = $('transcribeLyricsButton');
         if (btn) { btn.disabled = true; btn.textContent = '🎤 Распознаю…'; }
         setInlineLyricsMessage('🎤 Распознаю текст из аудио… это может занять несколько минут', true);
@@ -1575,6 +1613,7 @@
 
       async function loadInlineLyrics(track, extra = {}) {
         lyricFetchToken += 1;
+        clearTimeout(autoTranscribeTimer);
         const token = lyricFetchToken;
         inlineLyricsFor = track.url || '';
 
@@ -1635,12 +1674,14 @@
         if (!result) {
           setInlineLyricsMessage('Не удалось загрузить текст песни');
           updateTranscribeLyricsButton(true);
+          scheduleAutoTranscribe(track, token);
           return;
         }
         let parsed = parseLyricsResponse(result);
         if (!parsed) {
           setInlineLyricsMessage('Текст песни не найден в базе');
           updateTranscribeLyricsButton(true);
+          scheduleAutoTranscribe(track, token);
           return;
         }
         // Ответ мог прийти по устаревшей/неточной длительности: сразу перезапрашиваем
@@ -1678,7 +1719,9 @@
           .map(line => line.replace(/\[\d{1,3}:\d{1,2}(?:[.,]\d{1,3})?\]/g, '').trim())
           .filter(line => line && !/^\[[^\]]{1,40}\]$/.test(line))
           .join('\n').trim();
-        const hasPlain = Boolean(plainText) && !/не найден/i.test(plainText);
+        // Заглушку «не найден в базе» отсекаем только если это короткий плейсхолдер,
+        // а не настоящая строка текста песни.
+        const hasPlain = Boolean(plainText) && !(plainText.length < 160 && /не найден/i.test(plainText));
         if (!hasPlain && !timedLines.length) return null;
         return {
           timedLines, plainText: hasPlain ? plainText : '',
@@ -2711,5 +2754,5 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7118c4e9af95855',t:'MTc5ODQ3MTIxNg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7118c4e9af95855',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a711a22ebe2714f3',t:'MTc5ODQ3MjExMg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a711a22ebe2714f3',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
