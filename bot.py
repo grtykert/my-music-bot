@@ -83,6 +83,9 @@ class DummyHandler(BaseHTTPRequestHandler):
       if parsed.path == "/api/lyrics/align":
         handle_miniapp_lyrics_align(self, parse_qs(parsed.query))
         return
+      if parsed.path == "/api/lyrics/transcribe/status":
+        handle_miniapp_transcription_status(self, parse_qs(parsed.query))
+        return
     except Exception as e:
       print(f"Ошибка GET {parsed.path}: {e!r}")
       if not self._response_started:
@@ -188,6 +191,11 @@ STREAM_CACHE_TTL = 1800
 inline_tracks_cache = {}
 original_queries = {}
 waiting_for_custom_stars = set()
+# payer_id -> {"days": int|None, "recipient_id": int|None}; ждём ввод получателя подарка
+waiting_for_gift_recipient = {}
+# token -> исходный запрос для кнопки "распознать из аудио" в /lyrics
+pending_transcribe_queries = {}
+pending_transcribe_lock = threading.Lock()
 sub_check_cache = {}
 SUB_CACHE_TTL = 120
 active_users = {}
@@ -218,6 +226,14 @@ VIP_PLANS = {
 VIP_THEMES = ("cyberpunk", "gold", "glass", "oled")
 ALL_THEMES = ("default",) + VIP_THEMES
 VIP_EFFECTS = ("bassboost", "8d", "slowed", "nightcore")
+# Напоминание об истечении VIP: за N дней, один раз на конкретный срок действия
+VIP_REMINDER_DAYS = 3
+VIP_REMINDER_CHECK_INTERVAL = 3600
+# Полная транскрипция аудио (faster-whisper) — только если текста нет ни в одной базе
+WHISPER_TRANSCRIBE_MODEL = os.environ.get("WHISPER_MODEL", "small").strip() or "small"
+WHISPER_TRANSCRIBE_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu").strip() or "cpu"
+WHISPER_TRANSCRIBE_COMPUTE = os.environ.get("WHISPER_COMPUTE_TYPE", "int8").strip() or "int8"
+TRANSCRIBE_MAX_DURATION = int(os.environ.get("TRANSCRIBE_MAX_DURATION", "1200") or 1200)
 EFFECT_NAMES = {
   "bassboost": "Bass Boost",
   "8d": "8D Audio",
@@ -261,6 +277,7 @@ def set_vip_status(user_id, duration_days=None, remove=False):
   settings = user_settings[uid]
   if remove:
     settings["vip_expires"] = 0
+    settings.pop("vip_reminded_expires", None)
     settings["theme"] = "default"
     settings["search_limit"] = min(int(settings.get("search_limit", 10)), 25)
   elif duration_days:
@@ -268,6 +285,57 @@ def set_vip_status(user_id, duration_days=None, remove=False):
     settings["vip_expires"] = base + duration_days * 24 * 60 * 60
   save_all_data()
   return settings.get("vip_expires", 0)
+def vip_renewal_keyboard():
+  markup = InlineKeyboardMarkup(row_width=1)
+  markup.add(
+    InlineKeyboardButton("👑 Продлить на 1 неделю — 50 ⭐", callback_data="buy_vip_7"),
+    InlineKeyboardButton("👑 Продлить на 1 месяц — 150 ⭐", callback_data="buy_vip_30"),
+    InlineKeyboardButton("🎁 Подарить VIP другу", callback_data="gift_vip"),
+  )
+  return markup
+def send_vip_expiry_reminder(user_id, expires):
+  days_left = max(1, int((expires - time.time() + 86399) // 86400))
+  ends = time.strftime("%d.%m.%Y %H:%M", time.localtime(expires))
+  word = "день" if days_left == 1 else "дня" if days_left < 5 else "дней"
+  bot.send_message(
+    int(user_id),
+    f"⏳ **VIP заканчивается через {days_left} {word}**\n\n"
+    f"Текущий VIP действует до: **{ends}**\n\n"
+    "Продли подписку, чтобы не потерять доступ к VIP-темам, эффектам и остальным функциям. "
+    "Покупка продлевает уже активный VIP — оставшиеся дни не сгорают.",
+    parse_mode="Markdown",
+    reply_markup=vip_renewal_keyboard(),
+  )
+def check_vip_reminders():
+  """Один раз на каждый срок действия: если до конца VIP <= VIP_REMINDER_DAYS."""
+  now = time.time()
+  horizon = now + VIP_REMINDER_DAYS * 24 * 60 * 60
+  for uid, settings in list(user_settings.items()):
+    if not isinstance(settings, dict):
+      continue
+    try:
+      expires = float(settings.get("vip_expires", 0) or 0)
+    except (TypeError, ValueError):
+      continue
+    if expires <= now or expires > horizon:
+      continue
+    # Уже напоминали именно про этот срок (продление меняет expires — напомним заново)
+    if settings.get("vip_reminded_expires") == expires:
+      continue
+    try:
+      send_vip_expiry_reminder(uid, expires)
+    except Exception as e:
+      print(f"Не удалось отправить напоминание VIP пользователю {uid}: {e!r}")
+      continue
+    settings["vip_reminded_expires"] = expires
+    request_save()
+def vip_reminder_loop():
+  while True:
+    try:
+      check_vip_reminders()
+    except Exception as e:
+      print(f"Ошибка проверки истечения VIP: {e!r}")
+    time.sleep(VIP_REMINDER_CHECK_INTERVAL)
 def is_admin(message):
   return message.from_user is not None and message.from_user.id == ADMIN_ID
 def check_user_subscription(user_id):
@@ -992,6 +1060,7 @@ def _saver_loop():
 restore_all_data()
 bot_start_time = time.time()
 threading.Thread(target=_saver_loop, daemon=True).start()
+threading.Thread(target=vip_reminder_loop, daemon=True).start()
 def register_user(chat_id):
   key = str(chat_id)
   now = time.time()
@@ -1006,11 +1075,62 @@ def open_app_markup():
     web_app=telebot.types.WebAppInfo(url=WEB_APP_URL)
   ))
   return markup
+def _resolve_telegram_username(username):
+  name = str(username or "").strip().lstrip("@")
+  if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", name):
+    return None
+  try:
+    chat = bot.get_chat("@" + name)
+    chat_id = int(getattr(chat, "id", 0) or 0)
+    return chat_id if chat_id > 0 else None
+  except Exception as e:
+    print(f"Не удалось разрешить username @{name}: {e!r}")
+    return None
+def _validate_gift_recipient(payer_id, recipient_id):
+  try:
+    recipient_id = int(recipient_id)
+  except (TypeError, ValueError):
+    return None, "❌ Не понял, кому дарить. Укажи числовой Telegram ID друга или его @username."
+  if recipient_id <= 0:
+    return None, "❌ Некорректный ID пользователя."
+  if recipient_id == int(payer_id):
+    return None, "❌ Нельзя подарить VIP самому себе — выбери другого пользователя."
+  return recipient_id, None
+def _send_gift_invoice(chat_id, payer_id, recipient_id, days):
+  plan = VIP_PLANS.get(days)
+  if not plan:
+    return False
+  payload = f"gift_{days}_{recipient_id}_{int(payer_id)}"
+  send_invoice_stars(
+    chat_id,
+    plan["stars"],
+    f"🎁 Подарок: {plan['title']}",
+    payload,
+    description=f"VIP в подарок на {days} дн. для пользователя {recipient_id}",
+  )
+  return True
+def send_gift_vip_menu(chat_id, user_id):
+  markup = InlineKeyboardMarkup(row_width=1)
+  markup.add(
+    InlineKeyboardButton("🎁 Подарить VIP на 1 неделю — 50 ⭐", callback_data="giftplan_7"),
+    InlineKeyboardButton("🎁 Подарить VIP на 1 месяц — 150 ⭐", callback_data="giftplan_30"),
+  )
+  bot.send_message(
+    chat_id,
+    "🎁 **Подарочный VIP**\n\n"
+    "Выбери срок подарка, затем отправь мне Telegram ID друга числом, его `@username`, "
+    "перешли сюда его сообщение или ответь на его сообщение.\n\n"
+    "Быстрый вариант одной командой:\n"
+    "`/giftvip @username 30` или `/giftvip 123456789 7`",
+    parse_mode="Markdown",
+    reply_markup=markup,
+  )
 def send_vip_menu(chat_id, user_id):
   markup = InlineKeyboardMarkup(row_width=1)
   markup.add(
     InlineKeyboardButton("👑 VIP на 1 неделю — 50 ⭐", callback_data="buy_vip_7"),
     InlineKeyboardButton("👑 VIP на 1 месяц — 150 ⭐ (выгода 25%)", callback_data="buy_vip_30"),
+    InlineKeyboardButton("🎁 Подарить VIP другу", callback_data="gift_vip"),
   )
   text = (
     f"👑 **VIP подписка**\n\n{format_vip_status(user_id)}\n\n"
@@ -1019,7 +1139,8 @@ def send_vip_menu(chat_id, user_id):
     "📈 Выдача до 50 треков (вместо 25)\n"
     "📜 Тексты песен (`/lyrics название` и в приложении)\n"
     "🎚 Bass Boost, 8D, Slowed & Nightcore при скачивании\n"
-    "🎨 Эксклюзивные темы приложения\n\n"
+    "🎨 Эксклюзивные темы приложения\n"
+    "🎁 Подарочный VIP для друзей за Telegram Stars\n\n"
     "Покупка продлевает уже активную подписку."
   )
   bot.send_message(chat_id, text, parse_mode="Markdown", reply_markup=markup)
@@ -1051,6 +1172,102 @@ def vip_command(message):
 def callback_show_vip(call):
   bot.answer_callback_query(call.id)
   send_vip_menu(call.message.chat.id, call.from_user.id)
+@bot.callback_query_handler(func=lambda call: call.data == "gift_vip" or call.data.startswith("giftplan_"))
+def handle_gift_vip_callback(call):
+  chat_id = call.message.chat.id
+  payer_id = call.from_user.id
+  if call.data == "gift_vip":
+    bot.answer_callback_query(call.id)
+    send_gift_vip_menu(chat_id, payer_id)
+    return
+  try:
+    days = int(call.data.replace("giftplan_", ""))
+  except ValueError:
+    return bot.answer_callback_query(call.id)
+  if days not in VIP_PLANS:
+    return bot.answer_callback_query(call.id, "Тариф не найден.")
+  previous = waiting_for_gift_recipient.get(payer_id) or {}
+  waiting_for_gift_recipient[payer_id] = {
+    "days": days,
+    "recipient_id": previous.get("recipient_id"),
+  }
+  bot.answer_callback_query(call.id, f"🎁 Подарок на {days} дн.")
+  bot.send_message(
+    chat_id,
+    "🎁 Теперь отправь, кому дарим VIP:\n\n"
+    "• числовой Telegram ID друга, например `123456789`\n"
+    "• его `@username`\n"
+    "• перешли сюда сообщение от него\n"
+    "• или ответь на его сообщение\n\n"
+    "Сразу после этого пришлю счёт на оплату за Telegram Stars.",
+    parse_mode="Markdown",
+  )
+@bot.message_handler(commands=['giftvip', 'gift'])
+def gift_vip_command(message):
+  register_user(message.chat.id)
+  payer_id = message.from_user.id
+  chat_id = message.chat.id
+  tokens = message.text.split()[1:]
+  # Ответ на сообщение друга — получатель уже известен, нужен только срок (по умолчанию 30)
+  reply_author = None
+  if message.reply_to_message is not None and message.reply_to_message.from_user is not None:
+    if not getattr(message.reply_to_message.from_user, "is_bot", False):
+      reply_author = int(message.reply_to_message.from_user.id)
+  days = None
+  recipient_id = reply_author
+  if tokens:
+    first = tokens[0]
+    if first.isdigit() and int(first) in VIP_PLANS and recipient_id is None and len(tokens) == 1:
+      # /giftvip 30 — срок выбран, получателя спросим следующим сообщением
+      days = int(first)
+    elif first.startswith("@"):
+      recipient_id = _resolve_telegram_username(first)
+      if recipient_id is None:
+        return bot.reply_to(message, "❌ Не нашёл такого пользователя. Проверь @username или укажи числовой ID.")
+    elif first.isdigit():
+      recipient_id = int(first)
+    else:
+      return bot.reply_to(message, "❗️ Пример: `/giftvip @username 30` или `/giftvip 123456789 7`", parse_mode="Markdown")
+    if days is None and len(tokens) > 1:
+      if tokens[1].isdigit() and int(tokens[1]) in VIP_PLANS:
+        days = int(tokens[1])
+      else:
+        return bot.reply_to(message, "❗️ Срок должен быть 7 или 30 дней. Пример: `/giftvip @username 30`", parse_mode="Markdown")
+  if recipient_id is None:
+    waiting_for_gift_recipient[payer_id] = {"days": days, "recipient_id": None}
+    if days is not None:
+      bot.reply_to(
+        message,
+        "🎁 Теперь отправь, кому дарим VIP: числовой ID, `@username`, "
+        "перешли его сообщение или ответь на него. Сразу пришлю счёт на оплату.",
+      )
+    else:
+      send_gift_vip_menu(chat_id, payer_id)
+    return
+  if days is None:
+    days = 30
+  recipient_id, error = _validate_gift_recipient(payer_id, recipient_id)
+  if error:
+    return bot.reply_to(message, error)
+  waiting_for_gift_recipient.pop(payer_id, None)
+  _send_gift_invoice(chat_id, payer_id, recipient_id, days)
+def _gift_recipient_from_message(message):
+  """Достаёт получателя подарка из пересланного/ответного сообщения или текста."""
+  forward_from = getattr(message, "forward_from", None)
+  if forward_from is not None and getattr(forward_from, "id", None):
+    return int(forward_from.id)
+  reply = getattr(message, "reply_to_message", None)
+  if reply is not None and getattr(reply, "from_user", None) is not None:
+    if not getattr(reply.from_user, "is_bot", False):
+      return int(reply.from_user.id)
+  text = str(getattr(message, "text", "") or "").strip()
+  if text.isdigit():
+    return int(text)
+  if text.startswith("@"):
+    resolved = _resolve_telegram_username(text.split()[0])
+    if resolved is not None:
+      return resolved
+  return None
 @bot.message_handler(commands=['app', 'webapp', 'mini', 'player'])
 def open_app_command(message):
   chat_id = message.chat.id
@@ -1169,13 +1386,134 @@ def lyrics_command(message):
   def worker():
     text = fetch_lyrics(args[1])
     if not text:
-      bot.edit_message_text("❌ Текст не найден. Попробуй формат `Исполнитель - Название`.", message.chat.id, status.message_id, parse_mode="Markdown")
+      token = _new_transcribe_token(args[1])
+      markup = InlineKeyboardMarkup()
+      markup.add(InlineKeyboardButton("🎤 Распознать текст из аудио", callback_data=f"whisperlyr_{token}"))
+      bot.edit_message_text(
+        "❌ Текст в базе не найден.\n\n"
+        "Могу распознать его прямо из аудио через Whisper: скачаю трек, распознаю вокал "
+        "и пришлю синхронизированный LRC. Это займёт несколько минут.",
+        message.chat.id, status.message_id, reply_markup=markup,
+      )
       return
     chunks = [text[i:i + 3900] for i in range(0, len(text), 3900)][:3]
     bot.edit_message_text(f"📜 {args[1]}\n\n{chunks[0]}", message.chat.id, status.message_id)
     for chunk in chunks[1:]:
       bot.send_message(message.chat.id, chunk)
   threading.Thread(target=worker, daemon=True).start()
+def _new_transcribe_token(query):
+  with pending_transcribe_lock:
+    while len(pending_transcribe_queries) > 500:
+      pending_transcribe_queries.pop(next(iter(pending_transcribe_queries)), None)
+    token = hashlib.md5(f"{query}|{time.time()}|{random.random()}".encode("utf-8")).hexdigest()[:16]
+    pending_transcribe_queries[token] = query
+    return token
+def _send_transcribed_lyrics(chat_id, title, payload):
+  import io as _io
+  lrc = str(payload.get("synced_lyrics") or "").strip()
+  if not lrc:
+    lrc = "\n".join(
+      f"{_format_lrc_timestamp(line.get('t', 0))}{line.get('text', '')}"
+      for line in payload.get("lines", []) if isinstance(line, dict)
+    )
+  plain = str(payload.get("plain") or _lrc_to_plain_text(lrc) or "").strip()
+  safe_name = re.sub(r"[^\w\- ]+", "", str(title or "track"), flags=re.UNICODE).strip()[:60] or "track"
+  try:
+    bot.send_document(
+      chat_id,
+      document=_io.BytesIO(lrc.encode("utf-8")),
+      file_name=f"{safe_name}.lrc",
+      caption=f"🎤 Текст распознан из аудио: {str(title)[:120]}",
+    )
+  except Exception as e:
+    print(f"Не удалось отправить .lrc файл: {e!r}")
+  if plain:
+    chunks = [plain[i:i + 3900] for i in range(0, len(plain), 3900)][:3]
+    for chunk in chunks:
+      bot.send_message(chat_id, chunk)
+def _transcribe_query_and_send(chat_id, status_msg_id, query):
+  try:
+    tracks = cached_unified_music_search(query, 10)
+    if not tracks:
+      bot.edit_message_text("❌ Не нашёл трек по этому запросу, чтобы распознать текст.", chat_id, status_msg_id)
+      return
+    track = tracks[0]
+    try:
+      duration = float(track.get("duration") or 0)
+    except (TypeError, ValueError):
+      duration = 0
+    if duration > TRANSCRIBE_MAX_DURATION:
+      bot.edit_message_text("❌ Этот трек слишком длинный для распознавания текста из аудио.", chat_id, status_msg_id)
+      return
+    cache_key = _lyrics_cache_key(track.get("title", ""), track.get("uploader", ""), track.get("duration"), track.get("url", "")) + "|whisper"
+    payload = _lyrics_cache_get(cache_key)
+    if not payload:
+      payload = _transcribe_track_payload(track, cache_key)
+    if not payload:
+      bot.edit_message_text(
+        "❌ Не удалось распознать вокал в этом аудио — возможно, это инструментал или слишком шумная запись.",
+        chat_id, status_msg_id,
+      )
+      return
+    try:
+      bot.edit_message_text(f"✅ Текст распознан из аудио: {str(track.get('title', ''))[:120]}", chat_id, status_msg_id)
+    except Exception:
+      pass
+    _send_transcribed_lyrics(chat_id, track.get("title", query), payload)
+  except Exception as e:
+    report_error(f"Ошибка транскрипции по запросу {query!r}", e)
+    reason = explain_error(e)
+    text = "❌ Не удалось распознать текст из аудио."
+    if reason:
+      text += f"\n{reason}"
+    try:
+      bot.edit_message_text(text, chat_id, status_msg_id)
+    except Exception:
+      pass
+@bot.callback_query_handler(func=lambda call: call.data.startswith("whisperlyr_"))
+def handle_transcribe_lyrics_callback(call):
+  token = call.data.replace("whisperlyr_", "", 1)
+  with pending_transcribe_lock:
+    query = pending_transcribe_queries.pop(token, None)
+  if not query:
+    return bot.answer_callback_query(call.id, "Эта кнопка устарела. Запусти /lyrics ещё раз.", show_alert=True)
+  register_user(call.message.chat.id)
+  if not check_user_subscription(call.from_user.id):
+    bot.answer_callback_query(call.id, "❌ Сначала подпишись на группу", show_alert=True)
+    send_subscription_prompt(call.message.chat.id)
+    return
+  bot.answer_callback_query(call.id, "🎤 Распознаю текст из аудио…")
+  try:
+    bot.edit_message_text(
+      "🎤 Скачиваю трек и распознаю текст из аудио…\nЭто может занять несколько минут — результат пришлю сюда же.",
+      call.message.chat.id, call.message.message_id,
+    )
+  except Exception:
+    pass
+  threading.Thread(
+    target=_transcribe_query_and_send,
+    args=(call.message.chat.id, call.message.message_id, query),
+    daemon=True,
+  ).start()
+@bot.message_handler(commands=['transcribe'])
+def transcribe_command(message):
+  register_user(message.chat.id)
+  args = message.text.split(maxsplit=1)
+  if len(args) < 2:
+    return bot.reply_to(
+      message,
+      "❗️ Пример: `/transcribe Artist - Название`\nИли пришли ссылку на трек/видео после команды.",
+      parse_mode="Markdown",
+    )
+  if not check_user_subscription(message.from_user.id):
+    send_subscription_prompt(message.chat.id)
+    return
+  status = bot.reply_to(message, "🎤 Ищу трек и распознаю текст из аудио… Это может занять несколько минут.")
+  threading.Thread(
+    target=_transcribe_query_and_send,
+    args=(message.chat.id, status.message_id, args[1]),
+    daemon=True,
+  ).start()
 def get_settings_keyboard(user_id):
   user_key = str(user_id)
   if user_key not in user_settings or not isinstance(user_settings[user_key], dict):
@@ -3583,12 +3921,12 @@ def handle_donate_callback(call):
       return bot.answer_callback_query(call.id)
     send_invoice_stars(chat_id, stars_count, "Поддержка проекта", "donate")
   bot.answer_callback_query(call.id)
-def send_invoice_stars(chat_id, amount, title="Поддержка проекта", payload="donate"):
+def send_invoice_stars(chat_id, amount, title="Поддержка проекта", payload="donate", description=None):
   prices = [LabeledPrice(label=title, amount=amount)]
   bot.send_invoice(
     chat_id=chat_id,
     title=title,
-    description=f'Сумма: {amount} ⭐',
+    description=description or f'Сумма: {amount} ⭐',
     invoice_payload=payload,
     provider_token='',
     currency='XTR',
@@ -3602,7 +3940,46 @@ def checkout(pre_checkout_query):
 def got_payment(message):
   payload = message.successful_payment.invoice_payload
   user_id = message.from_user.id
-  if payload.startswith("vip_"):
+  if payload.startswith("gift_"):
+    # gift_<days>_<recipient_id>_<payer_id>
+    parts = payload.split("_")
+    if len(parts) != 4:
+      report_error("Некорректный payload подарочного VIP", payload)
+      return
+    try:
+      gift_days = int(parts[1])
+      recipient_id = int(parts[2])
+      payer_id = int(parts[3])
+    except ValueError:
+      report_error("Некорректный payload подарочного VIP", payload)
+      return
+    if gift_days not in VIP_PLANS or recipient_id <= 0:
+      report_error("Неизвестный тариф подарочного VIP", payload)
+      return
+    if payer_id != user_id:
+      report_error("Плательщик подарочного VIP не совпадает с payload", payload)
+      return
+    set_vip_status(recipient_id, duration_days=gift_days)
+    bot.reply_to(
+      message,
+      f"🎁 Готово! Ты подарил VIP на {gift_days} дн. пользователю `{recipient_id}`.\n"
+      f"Теперь у него статус: {format_vip_status(recipient_id)}",
+      parse_mode="Markdown",
+    )
+    try:
+      bot.send_message(
+        recipient_id,
+        f"🎁 Тебе подарили VIP на {gift_days} дн.! 👑\n\n"
+        f"{format_vip_status(recipient_id)}\n\n"
+        "Открой приложение: /app — темы, эффекты и лимит 50 треков уже доступны.",
+      )
+    except Exception as e:
+      print(f"Не удалось уведомить получателя подарка {recipient_id}: {e!r}")
+    try:
+      bot.send_message(ADMIN_ID, f"🎁 Подарочный VIP: {payer_id} -> {recipient_id}, {gift_days} дн., {message.successful_payment.total_amount} ⭐")
+    except Exception:
+      pass
+  elif payload.startswith("vip_"):
     try:
       days = int(payload.replace("vip_", ""))
     except ValueError:
@@ -3688,6 +4065,17 @@ def handle_genre_selection(call):
 def text_handler(message):
   chat_id = message.chat.id
   register_user(chat_id)
+  if message.from_user.id in waiting_for_gift_recipient:
+    pending = waiting_for_gift_recipient.get(message.from_user.id) or {}
+    recipient_id = pending.get("recipient_id") or _gift_recipient_from_message(message)
+    recipient_id, error = _validate_gift_recipient(message.from_user.id, recipient_id) if recipient_id else (None, "❌ Не понял, кому дарить. Отправь числовой Telegram ID, `@username`, перешли его сообщение или ответь на него.")
+    if error:
+      bot.reply_to(message, error)
+      return
+    days = pending.get("days") or 30
+    waiting_for_gift_recipient.pop(message.from_user.id, None)
+    _send_gift_invoice(chat_id, message.from_user.id, recipient_id, int(days))
+    return
   if chat_id in waiting_for_custom_stars:
     waiting_for_custom_stars.discard(chat_id)
     text = message.text.strip()
@@ -4611,6 +4999,176 @@ def _schedule_soundcloud_lyrics(track_url, cache_key):
       event.set()
   threading.Thread(target=worker, daemon=True).start()
 
+# ---- Полная транскрипция: если текста нет ни в LRCLIB, ни в других базах,
+# качаем само аудио и распознаём вокал faster-whisper в авто-LRC. ----
+_WHISPER_MODEL = None
+_WHISPER_MODEL_LOCK = threading.Lock()
+_TRANSCRIBE_SEMAPHORE = threading.BoundedSemaphore(1)
+_TRANSCRIPTION_JOBS = {}
+_TRANSCRIPTION_JOBS_LOCK = threading.Lock()
+def _format_lrc_timestamp(seconds):
+  total_centis = int(round(max(0.0, float(seconds)) * 100))
+  minutes, remainder = divmod(total_centis, 6000)
+  secs, centis = divmod(remainder, 100)
+  return f"[{minutes:02d}:{secs:02d}.{centis:02d}]"
+def _segment_field(segment, name, default=None):
+  if isinstance(segment, dict):
+    return segment.get(name, default)
+  return getattr(segment, name, default)
+def _segments_to_whisper_payload(segments, *, language=None, source_duration=None):
+  lines = []
+  plain_lines = []
+  for segment in segments or []:
+    text = " ".join(str(_segment_field(segment, "text", "") or "").split())
+    if not text:
+      continue
+    try:
+      start = float(_segment_field(segment, "start", 0) or 0)
+    except (TypeError, ValueError):
+      start = 0.0
+    lines.append(f"{_format_lrc_timestamp(start)}{text}")
+    plain_lines.append(text)
+  if not lines:
+    return None
+  lrc = "\n".join(lines)
+  payload = _lyrics_api_payload(
+    {"syncedLyrics": lrc, "duration": source_duration},
+    plain="\n".join(plain_lines),
+    source="whisper",
+  )
+  payload["transcribed"] = True
+  payload["language"] = language
+  payload["segments_count"] = len(lines)
+  return payload
+def _get_whisper_model():
+  global _WHISPER_MODEL
+  if _WHISPER_MODEL is not None:
+    return _WHISPER_MODEL
+  with _WHISPER_MODEL_LOCK:
+    if _WHISPER_MODEL is not None:
+      return _WHISPER_MODEL
+    try:
+      from faster_whisper import WhisperModel
+    except Exception as e:
+      raise RuntimeError("faster-whisper не установлен на сервере (pip install faster-whisper)") from e
+    _WHISPER_MODEL = WhisperModel(
+      WHISPER_TRANSCRIBE_MODEL,
+      device=WHISPER_TRANSCRIBE_DEVICE,
+      compute_type=WHISPER_TRANSCRIBE_COMPUTE,
+    )
+    return _WHISPER_MODEL
+def _transcribe_audio_file(audio_path):
+  model = _get_whisper_model()
+  segments_iter, info = model.transcribe(
+    audio_path,
+    beam_size=1,
+    vad_filter=True,
+    vad_parameters={"min_silence_duration_ms": 300},
+    condition_on_previous_text=False,
+    word_timestamps=False,
+  )
+  segments = []
+  for segment in segments_iter:
+    segments.append({
+      "start": float(getattr(segment, "start", 0) or 0),
+      "end": float(getattr(segment, "end", 0) or 0),
+      "text": str(getattr(segment, "text", "") or ""),
+    })
+  return segments, getattr(info, "language", None), getattr(info, "duration", None)
+def _transcribe_track_payload(track, cache_key=None, progress_callback=None):
+  """Скачивает трек и распознаёт его вокал целиком. None — нечего распознать."""
+  workdir = None
+  try:
+    with download_slots:
+      workdir = tempfile.mkdtemp(prefix="whisper_")
+      if progress_callback:
+        progress_callback("downloading")
+      _delivered, info, audio_filename, _thumb = prepare_track_with_fallback(track, workdir, "none")
+    if progress_callback:
+      progress_callback("transcribing")
+    with _TRANSCRIBE_SEMAPHORE:
+      segments, language, heard_duration = _transcribe_audio_file(audio_filename)
+    source_duration = heard_duration or track.get("duration") or (info or {}).get("duration")
+    payload = _segments_to_whisper_payload(segments, language=language, source_duration=source_duration)
+    if payload and cache_key:
+      _lyrics_cache_set(cache_key, payload)
+      if cache_key.endswith("|whisper"):
+        # Тот же текст отдаём и по обычному ключу, чтобы /api/lyrics подхватил его сразу
+        _lyrics_cache_set(cache_key[:-len("|whisper")], payload)
+    return payload
+  finally:
+    if workdir:
+      shutil.rmtree(workdir, ignore_errors=True)
+def _prune_transcription_jobs_locked(now):
+  for job_id, job in list(_TRANSCRIPTION_JOBS.items()):
+    if job.get("status") in ("done", "error") and now - float(job.get("updated_at", now) or now) > 3600:
+      _TRANSCRIPTION_JOBS.pop(job_id, None)
+  while len(_TRANSCRIPTION_JOBS) > 200:
+    oldest_id = min(_TRANSCRIPTION_JOBS, key=lambda job_id: float(_TRANSCRIPTION_JOBS[job_id].get("created_at", now) or now))
+    _TRANSCRIPTION_JOBS.pop(oldest_id, None)
+def _update_transcription_job(job_id, **changes):
+  with _TRANSCRIPTION_JOBS_LOCK:
+    job = _TRANSCRIPTION_JOBS.get(job_id)
+    if job is None:
+      return
+    job.update(changes)
+    job["updated_at"] = time.time()
+def _start_transcription_job(track, cache_key, owner_id):
+  now = time.time()
+  with _TRANSCRIPTION_JOBS_LOCK:
+    _prune_transcription_jobs_locked(now)
+    for existing_id, job in _TRANSCRIPTION_JOBS.items():
+      if job.get("cache_key") == cache_key and job.get("status") in ("queued", "running"):
+        return existing_id
+    job_id = hashlib.md5(f"{cache_key}|{owner_id}|{now}|{random.random()}".encode("utf-8")).hexdigest()
+    _TRANSCRIPTION_JOBS[job_id] = {
+      "status": "queued", "stage": "queued", "owner_id": int(owner_id),
+      "cache_key": cache_key, "result": None, "error": None,
+      "created_at": now, "updated_at": now,
+    }
+  threading.Thread(target=_run_transcription_job, args=(job_id, track, cache_key), daemon=True).start()
+  return job_id
+def _run_transcription_job(job_id, track, cache_key):
+  _update_transcription_job(job_id, status="running", stage="downloading")
+  try:
+    payload = _transcribe_track_payload(
+      track, cache_key,
+      progress_callback=lambda stage: _update_transcription_job(job_id, stage=stage),
+    )
+    if payload:
+      _update_transcription_job(job_id, status="done", stage="done", result=payload, error=None)
+    else:
+      _update_transcription_job(
+        job_id, status="error", stage="error",
+        error="Не удалось распознать вокал в этом аудио — возможно, это инструментал или слишком шумная запись.",
+      )
+  except Exception as e:
+    print(f"Ошибка транскрипции трека {track.get('url', '')}: {e!r}")
+    error_text = "Не удалось распознать текст из аудио."
+    reason = explain_error(e)
+    if reason:
+      error_text += " " + reason
+    _update_transcription_job(job_id, status="error", stage="error", error=error_text)
+def _get_transcription_job(job_id, owner_id):
+  with _TRANSCRIPTION_JOBS_LOCK:
+    job = _TRANSCRIPTION_JOBS.get(job_id)
+    if job is None or int(job.get("owner_id", 0) or 0) != int(owner_id):
+      return None
+    return dict(job)
+def handle_miniapp_transcription_status(handler, query_params):
+  user = validate_miniapp_request(handler)
+  if not user:
+    return api_json(handler, 401, {"error": "Открой приложение через Telegram."})
+  job_id = str((query_params.get("job_id") or [""])[0]).strip()[:64]
+  job = _get_transcription_job(job_id, user["id"]) if job_id else None
+  if not job:
+    return api_json(handler, 404, {"error": "Задача распознавания не найдена или уже истекла. Запусти её ещё раз."})
+  response = {"ok": True, "status": job.get("status"), "stage": job.get("stage")}
+  if job.get("status") == "done":
+    response["result"] = job.get("result")
+  elif job.get("status") == "error":
+    response["error"] = job.get("error") or "Не удалось распознать текст из аудио."
+  return api_json(handler, 200, response)
 def _lyrics_speed_metadata(title, actual_duration, reference_duration):
   title = str(title or "").casefold()
   mode = "normal"
@@ -4868,6 +5426,35 @@ def handle_miniapp_post(handler, path, payload):
     except Exception as e:
       print(f"Ошибка создания счёта: {e}")
       return api_json(handler, 500, {"error": "Не удалось создать счёт. Купи VIP командой /vip в боте."})
+  if path == "/api/gift-invoice":
+    plan = str(payload.get("plan", ""))
+    days = {"week": 7, "month": 30}.get(plan)
+    if not days:
+      return api_json(handler, 400, {"error": "Неизвестный тариф."})
+    raw_recipient = str(payload.get("recipient_id", "")).strip()
+    if raw_recipient.startswith("@"):
+      recipient_id = _resolve_telegram_username(raw_recipient)
+    elif raw_recipient.isdigit():
+      recipient_id = int(raw_recipient)
+    else:
+      recipient_id = None
+    recipient_id, error = _validate_gift_recipient(user_id, recipient_id) if recipient_id else (None, "Укажи числовой Telegram ID друга или его @username.")
+    if error:
+      return api_json(handler, 400, {"error": error})
+    info = VIP_PLANS[days]
+    try:
+      link = bot.create_invoice_link(
+        title=f"🎁 Подарок: {info['title']}",
+        description=f"VIP в подарок на {days} дн. для пользователя {recipient_id}",
+        payload=f"gift_{days}_{recipient_id}_{user_id}",
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=info["title"], amount=info["stars"])]
+      )
+      return api_json(handler, 200, {"ok": True, "invoice_url": link, "recipient_id": recipient_id, "days": days})
+    except Exception as e:
+      print(f"Ошибка создания подарочного счёта: {e}")
+      return api_json(handler, 500, {"error": "Не удалось создать счёт. Подари VIP командой /giftvip в боте."})
   if path == "/api/favorite":
     track = normalize_miniapp_track(payload.get("track"))
     if not track:
@@ -4915,6 +5502,33 @@ def handle_miniapp_post(handler, path, payload):
     del settings["playlists"][100:]
     request_save()
     return api_json(handler, 200, {"ok": True, "playlists": settings["playlists"]})
+  if path == "/api/lyrics/transcribe":
+    if not miniapp_is_subscribed(user_id):
+      return api_json(handler, 403, {
+        "error": "Сначала вступи в нашу группу (или купи VIP).",
+        "subscription_required": True,
+        "invite_url": INVITE_URL
+      })
+    raw_track = payload.get("track") if isinstance(payload.get("track"), dict) else {
+      "url": payload.get("url", ""), "title": payload.get("title", ""),
+      "uploader": payload.get("artist") or payload.get("uploader", ""),
+      "duration": payload.get("duration"), "source": payload.get("source", ""),
+    }
+    track = normalize_miniapp_track(raw_track)
+    if not track:
+      return api_json(handler, 400, {"error": "Некорректный трек для распознавания текста."})
+    try:
+      track_duration = float(track.get("duration") or 0)
+    except (TypeError, ValueError):
+      track_duration = 0
+    if track_duration > TRANSCRIBE_MAX_DURATION:
+      return api_json(handler, 400, {"error": "Этот трек слишком длинный для распознавания текста из аудио. Попробуй трек покороче."})
+    cache_key = _lyrics_cache_key(track["title"], track["uploader"], track.get("duration"), track["url"]) + "|whisper"
+    cached = _lyrics_cache_get(cache_key)
+    if cached:
+      return api_json(handler, 200, {"ok": True, "status": "done", "job_id": None, "result": cached})
+    job_id = _start_transcription_job(track, cache_key, user_id)
+    return api_json(handler, 202, {"ok": True, "status": "running", "job_id": job_id})
   if path == "/api/download":
     if not miniapp_is_subscribed(user_id):
       return api_json(handler, 403, {
@@ -4963,6 +5577,8 @@ if __name__ == '__main__':
       telebot.types.BotCommand("app", "🎧 Открыть плеер"),
       telebot.types.BotCommand("vip", "👑 VIP подписка"),
       telebot.types.BotCommand("lyrics", "📜 Бесплатный текст песни"),
+      telebot.types.BotCommand("transcribe", "🎤 Распознать текст из аудио"),
+      telebot.types.BotCommand("giftvip", "🎁 Подарить VIP другу"),
       telebot.types.BotCommand("settings", "⚙️ Настройки поиска"),
       telebot.types.BotCommand("donate", "Поддержка разработчика")
     ])
