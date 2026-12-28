@@ -278,7 +278,7 @@
     .lyrics-box .lrc-time { color:var(--muted); font-weight:700; }
 
     /* ПОЛНОЭКРАННЫЙ РЕЖИМ ТЕКСТА С СИНХРОНИЗАЦИЕЙ И АВТОПРОКРУТКОЙ */
-    .lyrics-sheet { position:fixed; inset:0; z-index:80; display:none; flex-direction:column; background:color-mix(in srgb,var(--bg) 94%,black); backdrop-filter:blur(16px); padding:calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
+    .lyrics-sheet { position:fixed; inset:0; z-index:80; display:none; flex-direction:column; background:color-mix(in srgb,var(--bg) 98%,black); padding:calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }
     .lyrics-sheet.open { display:flex; }
     .lyrics-sheet-head { display:flex; align-items:flex-start; gap:10px; }
     .lyrics-sheet-meta { flex:1; min-width:0; }
@@ -440,7 +440,8 @@
         radial-gradient(ellipse at 24% 76%,color-mix(in srgb,var(--flow-color-4,transparent) 62%,transparent) 0%,transparent 58%),
         radial-gradient(ellipse at 50% 48%,color-mix(in srgb,var(--flow-color-5,transparent) 62%,transparent) 0%,transparent 58%),
         radial-gradient(ellipse at 90% 52%,color-mix(in srgb,var(--flow-color-6,transparent) 62%,transparent) 0%,transparent 58%);
-      filter:blur(34px) saturate(1.2); opacity:.9; transform:translate3d(-3%,-2%,0) scale(1.02);
+      filter:blur(20px); opacity:.9; transform:translate3d(-3%,-2%,0) scale(1.02);
+      will-change:transform;
       animation:backgroundFlow 14s ease-in-out infinite alternate;
     }
     @keyframes backgroundFlow {
@@ -634,7 +635,7 @@
     .mini-toggle { flex:0 0 44px; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--accent); color:var(--accent-text,#0b0b0d); cursor:pointer; }
     .mini-toggle svg { width:19px; height:19px; }
     .mini-progress { position:absolute; top:0; left:0; right:0; height:2px; background:rgba(255,255,255,.10); }
-    .mini-progress-bar { display:block; height:100%; width:0%; background:#fff; transition:width .2s linear; }
+    .mini-progress-bar { display:block; height:100%; width:100%; background:#fff; transform:scaleX(0); transform-origin:left center; will-change:transform; transition:transform .2s linear; }
 
     /* Полноэкранная кассетная дека */
     #playerDock { display:none; }
@@ -684,7 +685,11 @@
     .deck-lyrics .lyric-line.active { color:#fff; opacity:1; font-size:15px; font-weight:800; text-shadow:none; transform:none; }
     .deck-lyrics .active-word { color:#fff; text-shadow:none; }
     .deck-progress { width:min(100%,460px); margin:0 auto; }
-    .deck-progress .player-seek { height:5px; border-radius:99px; background:linear-gradient(90deg,#fff 0%,#fff var(--seek-progress,0%),rgba(255,255,255,.18) var(--seek-progress,0%)); }
+    .deck-progress .seek-track { position:relative; width:100%; height:5px; border-radius:99px; background:rgba(255,255,255,.18); }
+    .deck-progress .seek-fill { position:absolute; left:0; top:0; width:100%; height:100%; border-radius:99px; background:#fff; transform:scaleX(0); transform-origin:left center; will-change:transform; }
+    .deck-progress .player-seek { position:absolute; inset:0; width:100%; height:100%; margin:0; background:transparent; }
+    .deck-progress .player-seek::-webkit-slider-runnable-track { height:100%; background:transparent; }
+    .deck-progress .player-seek::-moz-range-track { height:100%; background:transparent; }
     .deck-progress .player-seek::-webkit-slider-thumb { width:15px; height:15px; border:2px solid #0b0b0d; border-radius:50%; background:#fff; box-shadow:0 1px 6px rgba(0,0,0,.5); }
     .deck-progress .player-seek::-moz-range-thumb { width:13px; height:13px; border:2px solid #0b0b0d; border-radius:50%; background:#fff; }
     .deck-progress .player-times { color:var(--muted); font-size:11.5px; }
@@ -709,7 +714,7 @@
     /* Всплывающее меню трека (второе разрешённое стекло) */
     .track-menu-backdrop { position:fixed; inset:0; z-index:85; display:flex; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.55); }
     .track-menu-backdrop[hidden] { display:none; }
-    .track-menu { width:min(100%,620px); padding:14px 14px calc(14px + env(safe-area-inset-bottom)); border:1px solid rgba(255,255,255,.12); border-bottom:0; border-radius:24px 24px 0 0; background:rgba(20,20,25,.88); -webkit-backdrop-filter:blur(22px) saturate(1.1); backdrop-filter:blur(22px) saturate(1.1); }
+    .track-menu { width:min(100%,620px); padding:14px 14px calc(14px + env(safe-area-inset-bottom)); border:1px solid rgba(255,255,255,.12); border-bottom:0; border-radius:24px 24px 0 0; background:rgba(18,18,22,.97); }
     .track-menu-head { display:flex; align-items:center; gap:12px; padding:4px 4px 13px; border-bottom:1px solid rgba(255,255,255,.10); margin-bottom:8px; }
     .track-menu-cover { position:relative; flex:0 0 46px; width:46px; height:46px; border-radius:12px; overflow:hidden; display:grid; place-items:center; background:#26262c; color:var(--muted); }
     .track-menu-cover svg { width:20px; height:20px; }
@@ -730,7 +735,9 @@
 
     /* ===== Этап 2: заметный шёлк, настройки в стиле главной, правки под 360px ===== */
     body:not(.bg-flow)::before {
-      inset:-24% -16%;
+      inset:-18% -12%;
+      will-change:transform;
+      filter:none;
       background:
         radial-gradient(ellipse 75% 52% at 12% 3%, rgba(255,255,255,.22), transparent 58%),
         radial-gradient(ellipse 65% 55% at 88% 17%, rgba(255,255,255,.17), transparent 60%),
@@ -738,7 +745,6 @@
         linear-gradient(118deg, transparent 28%, rgba(255,255,255,.11) 44%, rgba(255,255,255,.03) 53%, transparent 67%),
         linear-gradient(62deg, transparent 54%, rgba(255,255,255,.08) 68%, transparent 83%),
         linear-gradient(180deg,#15151a 0%,#0c0c0f 44%,#060607 100%);
-      filter:blur(1.5px);
       animation:silkFlow 30s ease-in-out infinite alternate;
     }
     body::after { background:linear-gradient(180deg, rgba(5,5,6,.16), rgba(5,5,6,.38) 52%, rgba(5,5,6,.66)); }
@@ -847,12 +853,13 @@
     .queue-remove { flex:0 0 34px; width:34px; height:34px; display:grid; place-items:center; border:0; border-radius:50%; background:rgba(255,255,255,.08); color:rgba(255,255,255,.78); cursor:pointer; }
     .queue-remove svg { width:16px; height:16px; }
     .queue-empty { padding:16px 10px; text-align:center; color:var(--muted); font-size:13px; line-height:1.5; }
-    .cassette { --tape-progress:0; touch-action:none; user-select:none; -webkit-user-select:none; transition:transform .18s ease; }
+    .cassette { --tape-progress:0; touch-action:none; user-select:none; -webkit-user-select:none; transition:transform .18s ease; contain:layout paint; }
     .cassette.swiping { transition:none; }
-    .reel { transition:transform .45s ease; }
     .reel-left { transform:scale(calc(1 - .34 * var(--tape-progress))); }
     .reel-right { transform:scale(calc(.66 + .34 * var(--tape-progress))); }
-    .tape-line { background-size:200% 100%; background-position:calc(var(--tape-progress) * 100%) 0; transition:background-position .45s linear; }
+    .reel { will-change:transform; }
+    .reel svg { will-change:transform; }
+    .tape-line { background-size:200% 100%; background-position:0 0; }
   </style>
 </head>
 <body>
@@ -891,7 +898,7 @@
         </div>
         <div class="player-lyrics deck-lyrics" id="inlineLyrics" aria-live="polite" aria-label="Текст песни"></div>
         <div class="deck-progress">
-          <input class="player-seek" id="playerSeek" type="range" min="0" max="1000" value="0" disabled aria-label="Перемотка">
+          <div class="seek-track"><span class="seek-fill" id="seekFill"></span><input class="player-seek" id="playerSeek" type="range" min="0" max="1000" value="0" disabled aria-label="Перемотка"></div>
           <div class="player-times"><span id="playerCurrentTime">0:00</span><span id="playerDuration">0:00</span></div>
         </div>
         <div class="deck-secondary">
@@ -1376,6 +1383,14 @@
         return false;
       }
 
+      let lastTapeProgress = -1;
+      function updateTapeProgress(percent) {
+        const value = Math.max(0, Math.min(100, Number(percent) || 0)) / 100;
+        if (Math.abs(value - lastTapeProgress) < 0.004) return;
+        lastTapeProgress = value;
+        const cassetteBody = $('cassetteBody');
+        if (cassetteBody) cassetteBody.style.setProperty('--tape-progress', value.toFixed(4));
+      }
       function updatePlayerControls() {
         if (playerStreamRejected) return;
         setToggleIcon(audioPlayer.paused);
@@ -1389,12 +1404,12 @@
         playerSeek.disabled = !duration;
         playerSeek.value = duration ? String(Math.round((current / duration) * 1000)) : '0';
         const percent = duration ? (current / duration) * 100 : 0;
-        playerSeek.style.setProperty('--seek-progress', `${percent}%`);
+        const seekFill = $('seekFill');
+        if (seekFill) seekFill.style.transform = `scaleX(${percent / 100})`;
         const miniBar = $('miniProgressBar');
-        if (miniBar) miniBar.style.width = `${percent}%`;
-        const cassetteBody = $('cassetteBody');
-        if (cassetteBody) cassetteBody.style.setProperty('--tape-progress', (percent / 100).toFixed(4));
-        renderInlineLyrics();
+        if (miniBar) miniBar.style.transform = `scaleX(${percent / 100})`;
+        updateTapeProgress(percent);
+        renderInlineLyricsThrottled();
         renderLyricsSheet(false);
       }
 
@@ -1854,6 +1869,7 @@
 
       function renderLyricWords(text, lineElement, progress) {
         const words = String(text).split(/(\s+)/);
+        progress = Math.round(Math.max(0, Math.min(1, progress)) * 20) / 20;
         const wordCount = words.filter(word => word.trim()).length;
         const activeWord = wordCount > 0 ? Math.min(wordCount - 1, Math.floor(progress * wordCount)) : -1;
         let wordIndex = 0;
@@ -1867,6 +1883,16 @@
         });
       }
 
+      let lastInlineLyricRender = 0;
+      let lastInlineLyricKey = '';
+      function renderInlineLyricsThrottled() {
+        const now = performance.now();
+        const key = `${lyricActiveIndex}|${inlineLyricLines.length}|${Math.round(currentAudioTime() * 2)}`;
+        if (key === lastInlineLyricKey && now - lastInlineLyricRender < 260) return;
+        lastInlineLyricKey = key;
+        lastInlineLyricRender = now;
+        renderInlineLyrics();
+      }
       function renderInlineLyrics() {
         const box = $('inlineLyrics');
         if (!box || !inlineLyricLines.length) return;
@@ -3773,5 +3799,5 @@
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7130ccc7b4d4a11',t:'MTc5ODQ4Njk2NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7130ccc7b4d4a11',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7132c65ed76e75e',t:'MTc5ODQ4ODI1OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7132c65ed76e75e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
