@@ -5191,16 +5191,130 @@ def _lyrics_speed_metadata(title, actual_duration, reference_duration):
     pass
   return mode, factor
 
+def _align_lines_to_timed_lines(lyric_lines, whisper_lines):
+  """Привязывает строки известного текста к сегментам Whisper по порядку.
+
+  Возвращает (lines, confidence, matched) или None при низкой уверенности.
+  Несовпавшие строки интерполируются по символам между якорями — так текст
+  от LRCLIB перестаёт «раньше начинаться» на версиях с другим вступлением.
+  """
+  from difflib import SequenceMatcher
+  lyrics = [" ".join(str(line or "").split()) for line in (lyric_lines or [])]
+  lyrics = [line for line in lyrics if line]
+  timed = []
+  for item in whisper_lines or []:
+    if not isinstance(item, dict):
+      continue
+    text = " ".join(str(item.get("text") or "").split())
+    if not text:
+      continue
+    try:
+      at = float(item.get("t", item.get("time", 0)) or 0)
+    except (TypeError, ValueError):
+      continue
+    timed.append((at, text))
+  if len(lyrics) < 2 or len(timed) < 2:
+    return None
+  lyric_norm = [norm_text(line) for line in lyrics]
+  timed_norm = [norm_text(text) for _at, text in timed]
+  def _pair_score(a, b):
+    if not a or not b:
+      return 0.0
+    if a == b:
+      return 1.0
+    ratio = SequenceMatcher(None, a, b).ratio()
+    a_tokens = set(a.split())
+    b_tokens = set(b.split())
+    union = a_tokens | b_tokens
+    jaccard = len(a_tokens & b_tokens) / max(1, len(union))
+    return 0.7 * ratio + 0.3 * jaccard
+  anchors = {}
+  pointer = 0
+  for li, lnorm in enumerate(lyric_norm):
+    best_idx = None
+    best_score = 0.55
+    for wi in range(pointer, min(len(timed), pointer + 6)):
+      score = _pair_score(lnorm, timed_norm[wi])
+      if score > best_score:
+        best_score = score
+        best_idx = wi
+    if best_idx is not None:
+      anchors[li] = timed[best_idx][0]
+      pointer = best_idx + 1
+  if not anchors:
+    return None
+  total_chars = sum(len(line) for line in lyric_norm) or 1
+  matched_chars = sum(len(lyric_norm[li]) for li in anchors)
+  confidence = matched_chars / total_chars
+  if confidence < 0.35 or len(anchors) / max(1, len(lyrics)) < 0.3:
+    return None
+  char_lens = [len(line) for line in lyric_norm]
+  times = [None] * len(lyrics)
+  for li, at in anchors.items():
+    times[li] = float(at)
+  anchor_items = sorted(anchors.items())
+  first_li, first_t = anchor_items[0]
+  last_li, last_t = anchor_items[-1]
+  sec_per_char = 0.04
+  if len(anchor_items) >= 2 and last_t > first_t:
+    span_chars = sum(char_lens[first_li:last_li]) or 1
+    sec_per_char = (last_t - first_t) / span_chars
+  sec_per_char = min(max(sec_per_char, 0.005), 0.12)
+  acc = first_t
+  for li in range(first_li - 1, -1, -1):
+    acc = max(0.0, acc - char_lens[li] * sec_per_char - 0.1)
+    times[li] = acc
+  for (a_li, a_t), (b_li, b_t) in zip(anchor_items, anchor_items[1:]):
+    span_chars = sum(char_lens[a_li:b_li]) or 1
+    acc_chars = char_lens[a_li]
+    for li in range(a_li + 1, b_li):
+      times[li] = a_t + (b_t - a_t) * (acc_chars / span_chars)
+      acc_chars += char_lens[li]
+  acc = last_t
+  for li in range(last_li + 1, len(lyrics)):
+    acc += char_lens[li - 1] * sec_per_char
+    times[li] = acc
+  lines = []
+  prev = 0.0
+  for li, line in enumerate(lyrics):
+    at = max(prev, float(times[li] or 0.0))
+    lines.append({"time": round(at, 3), "text": line})
+    prev = at
+  return lines, round(confidence, 4), len(anchors)
+def _align_text_with_whisper(track, text):
+  """Фолбэк выравнивания без lyrics_aligner: те же сегменты, что для транскрипции."""
+  lyric_lines = []
+  for raw in str(text or "").replace("\r", "\n").split("\n"):
+    line = LRC_STAMP_RE.sub("", raw).strip()
+    if line:
+      lyric_lines.append(line)
+  if len(lyric_lines) < 2:
+    return None
+  cache_key = _lyrics_cache_key(
+    track.get("title", ""), track.get("uploader", ""), track.get("duration"), track.get("url", "")
+  ) + "|whisper"
+  payload = _lyrics_cache_get(cache_key)
+  if not payload:
+    payload = _transcribe_track_payload(track, cache_key)
+  if not payload:
+    return None
+  aligned = _align_lines_to_timed_lines(lyric_lines, payload.get("lines") or [])
+  if not aligned:
+    return None
+  lines, confidence, matched = aligned
+  print(f"[WHISPER-ALIGN] {track.get('url', '')}: matched={matched}/{len(lyric_lines)} confidence={confidence}")
+  return {
+    "lines": lines,
+    "confidence": confidence,
+    "matched": matched,
+    "total_lines": len(lyric_lines),
+    "source": "faster-whisper",
+  }
 def handle_miniapp_lyrics_align(handler, query_params):
   """Выравнивает текст по фактическому аудио; таймкоды учитывают speed-версии."""
   user = validate_miniapp_request(handler)
   if not user:
     return api_json(handler, 401, {"error": "Открой приложение через Telegram."})
-  if lyrics_aligner is None or not lyrics_aligner.is_available():
-    return api_json(handler, 503, {
-      "error": "Авто-выравнивание не установлено на сервере.",
-      "hint": "pip install faster-whisper",
-    })
   title = str((query_params.get("title") or [""])[0])[:200]
   artist = str((query_params.get("artist") or [""])[0])[:120]
   raw_url = str((query_params.get("url") or [""])[0])[:1000]
@@ -5223,7 +5337,12 @@ def handle_miniapp_lyrics_align(handler, query_params):
   if not text.strip():
     return api_json(handler, 404, {"error": "Нет текста для выравнивания."})
   try:
-    result = lyrics_aligner.run_alignment(track_url, text, duration)
+    if lyrics_aligner is not None and lyrics_aligner.is_available():
+      result = lyrics_aligner.run_alignment(track_url, text, duration)
+    else:
+      # Фолбэк: выравниваем по сегментам faster-whisper (модуля lyrics_aligner
+      # на Render нет — без этого ручное «по голосу» всегда падало с 503).
+      result = _align_text_with_whisper(safe_track, text)
   except Exception as e:
     print(f"Ошибка авто-выравнивания: {e!r}")
     return api_json(handler, 502, {"error": "Не удалось сопоставить текст с аудио."})
