@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d0d0b">
   <title>Музыка</title>
+  <link rel="preconnect" href="https://telegram.org" crossorigin>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +13,7 @@
   <style>
     :root {
       color-scheme: dark;
+      --tex-noise: url(data:image/png;base64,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);
       --bg: #0a0a0c;
       --panel: #17171b;
       --panel-2: #1e1e23;
@@ -657,26 +659,78 @@
     .deck-switch { display:flex; gap:4px; width:min(100%,300px); margin:0 auto; padding:4px; border:1px solid rgba(255,255,255,.12); border-radius:999px; background:rgba(255,255,255,.05); }
     .deck-switch button { flex:1; min-height:38px; border:0; border-radius:999px; background:transparent; color:var(--muted); font-size:13px; font-weight:700; cursor:pointer; }
     .deck-switch button.active { background:var(--accent); color:var(--accent-text,#0b0b0d); font-weight:800; }
-    .cassette-view, .cover-view { width:min(100%,460px); margin:0 auto; }
+    .cassette-view, .cover-view { width:min(100%,460px); margin:0 auto; flex:none; }
     .cover-view[hidden], .cassette-view[hidden] { display:none; }
-    .cassette { position:relative; padding:20px 18px 14px; border:1px solid rgba(255,255,255,.16); border-radius:18px; background:linear-gradient(160deg,#34343a,#1c1c20 55%,#28282e); box-shadow:inset 0 1px 0 rgba(255,255,255,.18), inset 0 -14px 24px rgba(0,0,0,.35), 0 22px 44px rgba(0,0,0,.45); }
-    .cassette .screw { position:absolute; width:11px; height:11px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #6a6a72, #17171a 72%); border:1px solid rgba(255,255,255,.22); }
-    .cassette .screw::after { content:""; position:absolute; left:1.5px; right:1.5px; top:50%; height:1px; background:rgba(0,0,0,.65); transform:rotate(38deg); }
-    .cassette .screw.tl { top:8px; left:8px; } .cassette .screw.tr { top:8px; right:8px; }
-    .cassette .screw.bl { bottom:8px; left:8px; } .cassette .screw.br { bottom:8px; right:8px; }
-    .cassette-label { border-radius:10px; padding:13px 16px 11px; text-align:center; background:linear-gradient(180deg,#f4f1ea,#e6e1d5); color:#17171a; box-shadow:inset 0 -1px 0 rgba(0,0,0,.12); }
-    .cassette-brand { display:block; font-size:9.5px; font-weight:800; letter-spacing:.28em; text-transform:uppercase; color:#8a8578; }
-    .cassette-title { display:block; margin-top:6px; font-size:19px; font-weight:800; letter-spacing:-.015em; line-height:1.22; overflow-wrap:anywhere; }
-    .cassette-artist { display:block; margin-top:3px; font-size:12.5px; font-weight:600; color:#6d685c; overflow-wrap:anywhere; }
-    .cassette-window { position:relative; margin-top:16px; height:88px; border:1px solid rgba(255,255,255,.13); border-radius:12px; background:linear-gradient(180deg,#060607,#161619); box-shadow:inset 0 3px 12px rgba(0,0,0,.75), inset 0 -1px 0 rgba(255,255,255,.08); display:flex; align-items:center; justify-content:space-between; padding:0 26px; overflow:hidden; }
-    .cassette-window::before { content:""; position:absolute; inset:0; background:linear-gradient(115deg, rgba(255,255,255,.10), transparent 42%); pointer-events:none; }
-    .tape-line { position:absolute; left:64px; right:64px; top:50%; height:5px; margin-top:-2.5px; border-radius:99px; background:linear-gradient(90deg,#3a2c1e,#241a12,#3a2c1e); }
-    .reel { position:relative; flex:0 0 62px; width:62px; height:62px; border-radius:50%; background:radial-gradient(circle, #3c3c42 0 18%, #232329 19% 58%, #151518 72%); border:1px solid rgba(255,255,255,.20); display:grid; place-items:center; }
-    .reel svg { width:54px; height:54px; color:#d9d9de; }
-    #playerDock.is-playing .reel svg { animation:reelSpin 2.8s linear infinite; }
-    #playerDock.is-playing .reel-right svg { animation-duration:1.9s; }
-    @keyframes reelSpin { to { transform:rotate(360deg); } }
-    .cassette-bottom { display:flex; justify-content:space-between; margin-top:11px; padding:0 4px; color:rgba(255,255,255,.45); font-size:11px; font-weight:800; letter-spacing:.18em; }
+    /* === ПРОИГРЫВАТЕЛЬ: ФАКТУРНАЯ ПАНЕЛЬ, ВИНИЛ, ТОНАРМ, ФЕЙДЕР === */
+    .deck-device { position:relative; width:min(100%,460px); margin:0 auto; border-radius:26px; padding:14px;
+      background:
+        linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02) 40%, rgba(0,0,0,.30)),
+        var(--tex-noise),
+        linear-gradient(180deg,#2c2c31,#1a1a1e 58%,#101013);
+      background-size:auto, 96px 96px, auto;
+      background-blend-mode:overlay, overlay, normal;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.16), inset 0 -2px 0 rgba(0,0,0,.6), 0 26px 52px rgba(0,0,0,.5);
+      touch-action:none; user-select:none; -webkit-user-select:none; transition:transform .18s ease; contain:layout paint; }
+    .deck-device.swiping { transition:none; }
+    .deck-device::after { content:""; position:absolute; inset:0; border-radius:26px; pointer-events:none;
+      background:radial-gradient(120% 90% at 22% 6%, rgba(255,255,255,.10), transparent 55%),
+                 radial-gradient(90% 80% at 90% 98%, rgba(0,0,0,.45), transparent 62%); }
+    .device-stage { position:relative; width:100%; aspect-ratio:320/258; border-radius:18px; overflow:hidden;
+      background:radial-gradient(130% 120% at 28% 0%, rgba(255,255,255,.08), transparent 58%), linear-gradient(180deg,#131316,#0a0a0c);
+      box-shadow:inset 0 2px 12px rgba(0,0,0,.8), inset 0 0 0 1px rgba(255,255,255,.055); }
+    .vinyl { position:absolute; inset:0; width:100%; height:100%; display:block; }
+    .vinyl-disc-layer { position:absolute; inset:0; transform-origin:46.9% 48.1%; will-change:transform; }
+    .vinyl-disc-svg { position:absolute; inset:0; width:100%; height:100%; display:block; }
+    #playerDock.is-playing .vinyl-disc-layer { animation:vinylSpin 2.8s linear infinite; }
+    @keyframes vinylSpin { to { transform:rotate(360deg); } }
+    /* Слабое устройство: крутилка и тонарм остаются (compositor-only). */
+    body.no-motion #playerDock.is-playing .vinyl-disc-layer { animation:vinylSpin 2.8s linear infinite !important; }
+    body.no-motion #playerDock .tonearm { transition:transform .55s cubic-bezier(.22,.85,.3,1) !important; }
+    /* Явный запрет анимаций в настройках останавливает и их. */
+    body.no-anim #playerDock.is-playing .vinyl-disc-layer { animation:none !important; }
+    body.no-anim #playerDock .tonearm { transition:none !important; }
+    .vinyl-body { fill:#0b0b0d; }
+    .vinyl-groove { fill:none; stroke:rgba(255,255,255,.05); }
+    .vinyl-groove-hot { fill:none; stroke:rgba(255,255,255,.12); }
+    .vinyl-sheen { fill:url(#vinylSheen); }
+    .vinyl-label { fill:url(#labelPaper); }
+    .vinyl-label-ring { fill:none; stroke:rgba(16,16,18,.30); }
+    .vinyl-label-text { fill:#1b1b1e; font-family:"Segoe Script","Bradley Hand","Snell Roundhand","Comic Sans MS",cursive; font-size:11px; font-style:italic; font-weight:700; }
+    .vinyl-label-sub { fill:rgba(18,18,20,.62); font-size:7.5px; font-weight:800; letter-spacing:.16em; }
+    .vinyl-spindle { fill:#08080a; }
+    .vinyl-progress { fill:none; stroke:rgba(255,255,255,.82); stroke-width:2.6; stroke-linecap:round;
+      transform-box:view-box; transform-origin:150px 124px; transform:rotate(-90deg); }
+    .tonearm { transform-box:view-box; transform-origin:40px 40px; transform:rotate(var(--arm,0deg));
+      transition:transform .55s cubic-bezier(.22,.85,.3,1); }
+    #playerDock.is-playing .tonearm { transform:rotate(var(--arm-live,-24deg)); }
+    .tonearm-pivot { fill:#2a2a2f; stroke:rgba(255,255,255,.16); stroke-width:1; }
+    .tonearm-pivot-core { fill:#111114; }
+    .tonearm-tube { fill:url(#armMetal); }
+    .tonearm-head { fill:#1c1c20; stroke:rgba(255,255,255,.14); stroke-width:1; }
+    .tonearm-stylus { stroke:#d8d8dc; stroke-width:2; stroke-linecap:round; }
+    .fader { position:absolute; right:3.4%; top:17%; width:22px; height:62%; display:flex; justify-content:center;
+      touch-action:none; cursor:pointer; }
+    .fader-track { position:absolute; top:0; bottom:0; width:6px; border-radius:3px; background:linear-gradient(90deg,#0a0a0c,#1c1c20 45%,#0d0d0f);
+      box-shadow:inset 0 0 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.08); }
+    .fader-knob { position:absolute; left:50%; width:18px; height:26px; margin-left:-9px; border-radius:5px;
+      background:linear-gradient(180deg,#6f6f77,#2c2c31 52%,#1a1a1e); border:1px solid rgba(255,255,255,.16);
+      box-shadow:0 3px 8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.28); }
+    .fader-knob::after { content:""; position:absolute; left:3px; right:3px; top:50%; height:2px; margin-top:-1px;
+      background:rgba(0,0,0,.55); box-shadow:0 1px 0 rgba(255,255,255,.14); }
+    .device-keys { position:relative; display:flex; align-items:center; gap:12px; margin:12px 4px 2px; }
+    .device-key { min-height:52px; padding:0 20px; border-radius:12px; border:1px solid rgba(255,255,255,.14);
+      background:linear-gradient(180deg,#3a3a41,#232329 60%,#1b1b1f); color:#fff; font-family:inherit;
+      font-size:13px; font-weight:800; letter-spacing:.02em; text-transform:lowercase; cursor:pointer;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.2), 0 6px 14px rgba(0,0,0,.45); }
+    .device-key:active { transform:translateY(1px); box-shadow:inset 0 2px 5px rgba(0,0,0,.55); }
+    .device-key-main { background:linear-gradient(180deg,#f2f2f4,#cfcfd6 60%,#b9b9c1); color:#111114; border-color:rgba(255,255,255,.5); }
+    .device-key-alt { display:inline-flex; align-items:center; gap:9px; }
+    .device-key-alt .mini-disc { width:20px; height:20px; border-radius:50%; background:
+      repeating-radial-gradient(circle at 50% 50%, #0b0b0d 0 2px, #2a2a2f 2px 3px);
+      box-shadow:inset 0 0 0 3px #dcdce2; }
+    .deck-info { width:min(100%,460px); margin:14px auto 0; }
+    .deck-info-title { margin:0; font-size:21px; font-weight:800; letter-spacing:-.01em; color:#f5f5f7; overflow-wrap:anywhere; }
+    .deck-info-sub { margin:5px 0 0; font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
     .deck-cover-wrap { width:min(78vw,330px); height:min(78vw,330px); margin:0 auto; border-radius:22px; border:1px solid rgba(255,255,255,.16); background:#1e1e23; color:var(--muted); display:grid; place-items:center; position:relative; overflow:hidden; }
     .deck-cover-wrap svg { width:64px; height:64px; }
     .deck-cover-wrap .player-cover { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
@@ -705,10 +759,12 @@
     .deck-action-btn.saved { color:var(--accent); border-color:rgba(255,255,255,.30); }
     @media (max-height:640px) {
       #playerDock.deck-open { gap:11px; }
-      .cassette-window { height:70px; }
-      .reel { flex-basis:50px; width:50px; height:50px; }
-      .reel svg { width:44px; height:44px; }
-      .tape-line { left:52px; right:52px; }
+      .deck-device { padding:10px; border-radius:20px; }
+      .device-stage { border-radius:14px; }
+      .device-keys { margin:9px 2px 0; }
+      .device-key { min-height:44px; font-size:12px; }
+      .deck-info { margin-top:10px; }
+      .deck-info-title { font-size:18px; }
     }
 
     /* Всплывающее меню трека (второе разрешённое стекло) */
@@ -853,13 +909,8 @@
     .queue-remove { flex:0 0 34px; width:34px; height:34px; display:grid; place-items:center; border:0; border-radius:50%; background:rgba(255,255,255,.08); color:rgba(255,255,255,.78); cursor:pointer; }
     .queue-remove svg { width:16px; height:16px; }
     .queue-empty { padding:16px 10px; text-align:center; color:var(--muted); font-size:13px; line-height:1.5; }
-    .cassette { --tape-progress:0; touch-action:none; user-select:none; -webkit-user-select:none; transition:transform .18s ease; contain:layout paint; }
-    .cassette.swiping { transition:none; }
-    .reel-left { transform:scale(calc(1 - .34 * var(--tape-progress))); }
-    .reel-right { transform:scale(calc(.66 + .34 * var(--tape-progress))); }
-    .reel { will-change:transform; }
-    .reel svg { will-change:transform; }
-    .tape-line { background-size:200% 100%; background-position:0 0; }
+    .deck-device { touch-action:none; user-select:none; -webkit-user-select:none; transition:transform .18s ease; contain:layout paint; }
+    .deck-device.swiping { transition:none; }
   </style>
 </head>
 <body>
@@ -871,23 +922,75 @@
           <button class="deck-icon-btn" id="closePlayer" type="button" aria-label="Остановить и закрыть плеер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="deck-switch" role="group" aria-label="Вид плеера">
-          <button type="button" id="deckViewCassette" class="active" data-player-view="cassette">Кассета</button>
+          <button type="button" id="deckViewCassette" class="active" data-player-view="cassette">Винил</button>
           <button type="button" id="deckViewCover" data-player-view="cover">Обложка</button>
         </div>
         <div class="cassette-view" id="cassetteView">
-          <div class="cassette" id="cassetteBody">
-            <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
-            <div class="cassette-label">
-              <span class="cassette-brand">Music · Музыка</span>
-              <span class="cassette-title" id="playerTrackTitle">Сейчас играет</span>
-              <span class="cassette-artist" id="playerTrackArtist"></span>
+          <div class="deck-device" id="deckDevice">
+            <div class="device-stage">
+              <div class="vinyl-disc-layer" id="vinylDisc">
+                <svg class="vinyl-disc-svg" viewBox="0 0 320 258" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="labelPaper" x1="0" y1="0" x2="0.4" y2="1">
+                      <stop offset="0" stop-color="#f6f4ee"/>
+                      <stop offset="1" stop-color="#ddd9cf"/>
+                    </linearGradient>
+                  </defs>
+                  <circle class="vinyl-body" cx="150" cy="124" r="110"/>
+                  <circle class="vinyl-groove" cx="150" cy="124" r="102" stroke-width="1"/>
+                  <circle class="vinyl-groove" cx="150" cy="124" r="96" stroke-width="1"/>
+                  <circle class="vinyl-groove-hot" cx="150" cy="124" r="90" stroke-width="1.2"/>
+                  <circle class="vinyl-groove" cx="150" cy="124" r="83" stroke-width="1"/>
+                  <circle class="vinyl-groove" cx="150" cy="124" r="76" stroke-width="1"/>
+                  <circle class="vinyl-groove-hot" cx="150" cy="124" r="69" stroke-width="1.2"/>
+                  <circle class="vinyl-groove" cx="150" cy="124" r="62" stroke-width="1"/>
+                  <circle class="vinyl-groove" cx="150" cy="124" r="55" stroke-width="1"/>
+                  <circle class="vinyl-groove-hot" cx="150" cy="124" r="48" stroke-width="1.2"/>
+                  <circle class="vinyl-label" cx="150" cy="124" r="39"/>
+                  <circle class="vinyl-label-ring" cx="150" cy="124" r="33"/>
+                  <g clip-path="url(#labelClip)">
+                    <text class="vinyl-label-sub" x="150" y="108" text-anchor="middle">MUSIC · МУЗЫКА</text>
+                    <text class="vinyl-label-text" id="vinylLabelTitle" x="150" y="128" text-anchor="middle">—</text>
+                    <text class="vinyl-label-sub" x="150" y="145" text-anchor="middle" id="vinylLabelArtist">—</text>
+                  </g>
+                  <circle class="vinyl-spindle" cx="150" cy="124" r="4.5"/>
+                </svg>
+              </div>
+              <svg class="vinyl" viewBox="0 0 320 258" aria-hidden="true">
+                <defs>
+                  <linearGradient id="armMetal" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stop-color="#3c3c43"/>
+                    <stop offset="0.45" stop-color="#8b8b95"/>
+                    <stop offset="1" stop-color="#33333a"/>
+                  </linearGradient>
+                  <radialGradient id="vinylSheen" cx="0.32" cy="0.26" r="0.75">
+                    <stop offset="0" stop-color="rgba(255,255,255,.14)"/>
+                    <stop offset="0.45" stop-color="rgba(255,255,255,.03)"/>
+                    <stop offset="1" stop-color="rgba(255,255,255,0)"/>
+                  </radialGradient>
+                  <clipPath id="labelClip"><circle cx="150" cy="124" r="35"/></clipPath>
+                </defs>
+                <circle class="vinyl-sheen" cx="150" cy="124" r="110"/>
+                <circle class="vinyl-progress" id="vinylProgressArc" cx="150" cy="124" r="112" stroke-dasharray="703.7" stroke-dashoffset="703.7"/>
+                <g class="tonearm" id="tonearm">
+                  <circle class="tonearm-pivot" cx="40" cy="40" r="14"/>
+                  <circle class="tonearm-pivot-core" cx="40" cy="40" r="6"/>
+                  <rect class="tonearm-tube" x="35" y="40" width="10" height="104" rx="5"/>
+                  <rect class="tonearm-head" x="31" y="140" width="18" height="26" rx="4"/>
+                  <path class="tonearm-stylus" d="M40 166 L40 174"/>
+                </g>
+              </svg>
+              <div class="fader" id="volumeFader" role="slider" tabindex="0" aria-label="Громкость"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="fader-track"></span><span class="fader-knob" id="faderKnob"></span></div>
             </div>
-            <div class="cassette-window" aria-hidden="true">
-              <div class="tape-line"></div>
-              <div class="reel reel-left"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="3"><circle cx="40" cy="40" r="34"/><circle cx="40" cy="40" r="8" fill="currentColor" stroke="none"/><path d="M40 8v24M40 48v24M8 40h24M48 40h24M17 17l17 17M46 46l17 17M63 17L46 34M34 46L17 63"/></svg></div>
-              <div class="reel reel-right"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="3"><circle cx="40" cy="40" r="34"/><circle cx="40" cy="40" r="8" fill="currentColor" stroke="none"/><path d="M40 8v24M40 48v24M8 40h24M48 40h24M17 17l17 17M46 46l17 17M63 17L46 34M34 46L17 63"/></svg></div>
+            <div class="device-keys">
+              <button class="device-key device-key-main" id="deckPlayToggle" type="button" aria-label="Пуск и стоп">start stop</button>
+              <button class="device-key device-key-alt" id="deckNextTrack" type="button" aria-label="Следующий трек"><span class="mini-disc" aria-hidden="true"></span>Сменить</button>
             </div>
-            <div class="cassette-bottom"><span>Сторона A</span><span>90</span></div>
+          </div>
+          <div class="deck-info">
+            <h3 class="deck-info-title" id="playerTrackTitle">Сейчас играет</h3>
+            <p class="deck-info-sub" id="playerTrackSub">Сейчас играет</p>
           </div>
         </div>
         <div class="cover-view" id="coverView" hidden>
@@ -1247,7 +1350,7 @@
         nowPlaying: null, queueSource: null, lastSearchResults: [],
         isVip: false, vipExpires: 0, theme: 'default', customAccent: '',
         bgFlowEnabled: false, bgFlowColors: ['#d5a65d','#647c75'],
-        animations: true, playerView: 'cassette', sleepMinutes: 0,
+        animations: true, animationsUser: null, playerView: 'cassette', sleepMinutes: 0,
         queue: [], playHistory: [], sourceTracks: [], currentSource: '',
         shuffle: false, repeatMode: 'off'
       };
@@ -1257,8 +1360,10 @@
       const playerToggle = $('playerToggle');
       const miniPlayer = $('miniPlayer');
       const miniToggle = $('miniToggle');
-      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.body.classList.add('no-motion');
-      else if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 3)) document.body.classList.add('no-motion');
+      const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const weakDevice = !!(navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || !!(navigator.deviceMemory && navigator.deviceMemory <= 3);
+      if (weakDevice) document.body.classList.add('no-motion');
+      if (reducedMotion) { document.body.classList.add('no-motion'); document.body.classList.add('no-anim'); }
       const initData = tg && tg.initData ? tg.initData : '';
       let toastTimer;
       let targetDownloadTrack = null;
@@ -1273,7 +1378,10 @@
       const pauseIconSVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
       const heartIconSVG = (saved) => `<svg viewBox="0 0 24 24" fill="${saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.7C6.4 16.9 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.3C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7-9 10.8z"/></svg>`;
 
+      let lastTogglePaused = null;
       function setToggleIcon(paused) {
+        if (paused === lastTogglePaused) return;
+        lastTogglePaused = paused;
         const icon = paused ? playIconSVG : pauseIconSVG;
         playerToggle.innerHTML = icon;
         if (miniToggle) miniToggle.innerHTML = icon;
@@ -1383,26 +1491,69 @@
         return false;
       }
 
-      let lastTapeProgress = -1;
+      // Название «рукописным» почерком: раскадровка букв с лёгким наклоном.
+      function setHandwritten(el, text) {
+        if (!el) return;
+        const value = String(text || '');
+        el.setAttribute('aria-label', value);
+        el.textContent = '';
+        const frag = document.createDocumentFragment();
+        let seed = 0;
+        for (let i = 0; i < value.length; i++) seed = (seed * 31 + value.charCodeAt(i)) % 9973;
+        for (let i = 0; i < value.length; i++) {
+          const ch = value[i];
+          if (ch === ' ') { frag.appendChild(document.createTextNode(' ')); continue; }
+          seed = (seed * 1103515245 + 12345) % 2147483648;
+          const tilt = ((seed % 1000) / 1000 - 0.5) * 7;
+          const lift = ((seed >> 10) % 1000) / 1000 * 1.6 - 0.8;
+          const span = document.createElement('span');
+          span.className = 'ch';
+          span.style.transform = 'rotate(' + tilt.toFixed(2) + 'deg) translateY(' + lift.toFixed(2) + 'px)';
+          span.textContent = ch;
+          frag.appendChild(span);
+        }
+        el.appendChild(frag);
+      }
+      let lastDeckProgress = -1;
+      const VINYL_ARC = 2 * Math.PI * 112;
+      // Дуга прогресса по краю пластинки + тонарм, который идёт к центру.
       function updateTapeProgress(percent) {
         const value = Math.max(0, Math.min(100, Number(percent) || 0)) / 100;
-        if (Math.abs(value - lastTapeProgress) < 0.004) return;
-        lastTapeProgress = value;
-        const cassetteBody = $('cassetteBody');
-        if (cassetteBody) cassetteBody.style.setProperty('--tape-progress', value.toFixed(4));
+        if (Math.abs(value - lastDeckProgress) < 0.004) return;
+        lastDeckProgress = value;
+        const arc = $('vinylProgressArc');
+        if (arc) arc.setAttribute('stroke-dashoffset', (VINYL_ARC * (1 - value)).toFixed(1));
+        const arm = $('tonearm');
+        if (arm) arm.style.setProperty('--arm-live', (-24 - 10 * value).toFixed(2) + 'deg');
       }
+      let lastClock = '';
+      let lastDurationClock = '';
+      let lastSeekValue = -1;
+      let lastFlowing = null;
       function updatePlayerControls() {
         if (playerStreamRejected) return;
-        setToggleIcon(audioPlayer.paused);
-        playerToggle.setAttribute('aria-label', audioPlayer.paused ? 'Воспроизвести' : 'Пауза');
-        if (miniToggle) miniToggle.setAttribute('aria-label', audioPlayer.paused ? 'Воспроизвести' : 'Пауза');
-        playerDock.classList.toggle('is-playing', !audioPlayer.paused);
+        const paused = audioPlayer.paused;
+        setToggleIcon(paused);
+        const label = paused ? 'Воспроизвести' : 'Пауза';
+        if (playerToggle.getAttribute('aria-label') !== label) playerToggle.setAttribute('aria-label', label);
+        if (miniToggle && miniToggle.getAttribute('aria-label') !== label) miniToggle.setAttribute('aria-label', label);
+        const flowing = !paused && audioPlayer.readyState >= 2 && !audioPlayer.stalled;
+        if (flowing !== lastFlowing) {
+          lastFlowing = flowing;
+          playerDock.classList.toggle('is-playing', flowing);
+        }
         const duration = Number.isFinite(audioPlayer.duration) ? audioPlayer.duration : 0;
         const current = Number.isFinite(audioPlayer.currentTime) ? audioPlayer.currentTime : 0;
-        $('playerCurrentTime').textContent = formatClock(current);
-        $('playerDuration').textContent = formatClock(duration);
-        playerSeek.disabled = !duration;
-        playerSeek.value = duration ? String(Math.round((current / duration) * 1000)) : '0';
+        const clock = formatClock(current);
+        if (clock !== lastClock) { lastClock = clock; $('playerCurrentTime').textContent = clock; }
+        const durationClock = formatClock(duration);
+        if (durationClock !== lastDurationClock) { lastDurationClock = durationClock; $('playerDuration').textContent = durationClock; }
+        const seekValue = duration ? Math.round((current / duration) * 1000) : 0;
+        if (seekValue !== lastSeekValue) {
+          lastSeekValue = seekValue;
+          playerSeek.disabled = !duration;
+          playerSeek.value = String(seekValue);
+        }
         const percent = duration ? (current / duration) * 100 : 0;
         const seekFill = $('seekFill');
         if (seekFill) seekFill.style.transform = `scaleX(${percent / 100})`;
@@ -1410,7 +1561,7 @@
         if (miniBar) miniBar.style.transform = `scaleX(${percent / 100})`;
         updateTapeProgress(percent);
         renderInlineLyricsThrottled();
-        renderLyricsSheet(false);
+        if (lyricsSheetOpen) renderLyricsSheet(false);
       }
 
       function streamUrl(track) {
@@ -1430,9 +1581,9 @@
       }
 
       const preloadedUrls = new Set();
-      function preloadAudio(track) {
+      // Прогрев потока: браузер заранее резолвит адрес трека.
+      function preloadStream(track) {
         if (!track || !track.url) return;
-        prefetchLyrics(track);
         if (preloadedUrls.has(track.url)) return;
         preloadedUrls.add(track.url);
         try {
@@ -1442,15 +1593,24 @@
           a.load();
         } catch (_) {}
       }
+      // Полный прогрев: поток + текст песни.
+      function preloadAudio(track) {
+        if (!track || !track.url) return;
+        prefetchLyrics(track);
+        preloadStream(track);
+      }
 
       function preloadSurroundingTracks() {
         if (!state.nowPlaying) return;
+        // Держим готовым следующий трек и предыдущий — переключение без ожидания.
         const next = state.queue[0];
-        if (next) preloadAudio(next);
+        if (next) preloadStream(next);
         const afterNext = state.queue[1];
-        if (afterNext) preloadAudio(afterNext);
+        if (afterNext) preloadStream(afterNext);
         const previous = state.playHistory[state.playHistory.length - 1];
-        if (previous) preloadAudio(previous);
+        if (previous) preloadStream(previous);
+        // Текст заранее нужен только для следующего трека.
+        if (next) prefetchLyrics(next);
       }
 
       // ================= ТЕКСТ ПЕСНИ: СИНХРОНИЗАЦИЯ, КОРРЕКЦИЯ, ПОЛНЫЙ РЕЖИМ =================
@@ -2479,8 +2639,15 @@
         }
         state.nowPlaying = track;
         playerStreamRejected = false;
-        $('playerTrackTitle').textContent = track.title || 'Без названия';
-        $('playerTrackArtist').textContent = track.uploader || 'Неизвестен';
+        const title = track.title || 'Без названия';
+        const artist = track.uploader || 'Неизвестен';
+        setHandwritten($('playerTrackTitle'), title);
+        const labelTitle = $('vinylLabelTitle');
+        if (labelTitle) labelTitle.textContent = title.length > 16 ? title.slice(0, 15) + '…' : title;
+        const labelArtist = $('vinylLabelArtist');
+        if (labelArtist) labelArtist.textContent = artist.length > 14 ? artist.slice(0, 13) + '…' : artist;
+        const sub = $('playerTrackSub');
+        if (sub) sub.textContent = 'Сейчас играет · ' + artist;
         $('playerStatus').textContent = 'Подключаю аудио…';
         setPlayerCover(track.thumbnail);
         setMiniCover(track.thumbnail);
@@ -2775,8 +2942,50 @@
         updatePlayerControls();
       });
 
+      // Физические кнопки панели: пуск/стоп и смена трека.
+      function bindDeviceKeys() {
+        const play = $('deckPlayToggle');
+        if (play) play.addEventListener('click', () => playerToggle.click());
+        const next = $('deckNextTrack');
+        if (next) next.addEventListener('click', () => playNextTrack());
+      }
+      // Фейдер громкости: протягивание и стрелки с клавиатуры.
+      function bindVolumeFader() {
+        const fader = $('volumeFader');
+        const knob = $('faderKnob');
+        if (!fader || !knob) return;
+        const apply = (value) => {
+          const v = Math.max(0, Math.min(100, value));
+          audioPlayer.volume = v / 100;
+          knob.style.top = (100 - v) + '%';
+          fader.setAttribute('aria-valuenow', String(Math.round(v)));
+        };
+        const fromEvent = (event) => {
+          const rect = fader.getBoundingClientRect();
+          const ratio = 1 - (event.clientY - rect.top) / Math.max(1, rect.height);
+          return Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+        };
+        let dragging = false;
+        fader.addEventListener('pointerdown', (event) => {
+          dragging = true;
+          try { fader.setPointerCapture(event.pointerId); } catch (_) {}
+          apply(fromEvent(event));
+          event.preventDefault();
+        });
+        fader.addEventListener('pointermove', (event) => { if (dragging) apply(fromEvent(event)); });
+        const stop = () => { dragging = false; };
+        fader.addEventListener('pointerup', stop);
+        fader.addEventListener('pointercancel', stop);
+        fader.addEventListener('keydown', (event) => {
+          const step = event.key === 'ArrowUp' ? 5 : event.key === 'ArrowDown' ? -5 : 0;
+          if (!step) return;
+          event.preventDefault();
+          apply(Math.round(audioPlayer.volume * 100) + step);
+        });
+        apply(100);
+      }
       function attachCassetteGestures() {
-        const el = $('cassetteBody');
+        const el = $('deckDevice');
         if (!el) return;
         let gesture = null;
         el.addEventListener('pointerdown', (event) => {
@@ -2840,6 +3049,7 @@
         try {
           localStorage.setItem(playerPrefsStorageKey(), JSON.stringify({
             animations: state.animations,
+            animationsUser: state.animationsUser,
             playerView: state.playerView,
             sleepMinutes: state.sleepMinutes,
             shuffle: state.shuffle,
@@ -2849,9 +3059,16 @@
       }
       function applyAnimations() {
         const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        document.body.classList.toggle('no-motion', !state.animations || reduced);
+        const weakDevice = !!(navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || !!(navigator.deviceMemory && navigator.deviceMemory <= 3);
+        let light = false;   // убрать тяжёлые декорации, катушки крутятся
+        let full = false;    // остановить всё, включая катушки
+        if (state.animationsUser === false || reduced) { light = true; full = true; }
+        else if (state.animationsUser === true) { light = false; full = false; }
+        else if (weakDevice) { light = true; full = false; }
+        document.body.classList.toggle('no-motion', light);
+        document.body.classList.toggle('no-anim', full);
         const toggle = $('animationsEnabled');
-        if (toggle) toggle.checked = !!state.animations;
+        if (toggle) toggle.checked = full ? false : (state.animationsUser === true ? true : !weakDevice);
       }
       function setPlayerView(view) {
         state.playerView = view === 'cover' ? 'cover' : 'cassette';
@@ -2920,11 +3137,19 @@
         syncSleepUI();
       }
       function loadPlayerPrefs() {
-        state.animations = !((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || (navigator.deviceMemory && navigator.deviceMemory <= 3));
+        const weakDevice = !!(navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) || !!(navigator.deviceMemory && navigator.deviceMemory <= 3);
+        state.animations = !weakDevice;
+        state.animationsUser = null;
         try {
           const saved = JSON.parse(localStorage.getItem(playerPrefsStorageKey()) || 'null');
           if (saved && typeof saved === 'object') {
-            if (typeof saved.animations === 'boolean') state.animations = saved.animations;
+            if (typeof saved.animationsUser === 'boolean') {
+              state.animationsUser = saved.animationsUser;
+              state.animations = saved.animationsUser;
+            } else if (typeof saved.animations === 'boolean' && !weakDevice) {
+              state.animationsUser = saved.animations;
+              state.animations = saved.animations;
+            }
             if (saved.playerView === 'cover' || saved.playerView === 'cassette') state.playerView = saved.playerView;
             if ([0, 15, 30, 60].includes(Number(saved.sleepMinutes))) state.sleepMinutes = Number(saved.sleepMinutes);
             if (typeof saved.shuffle === 'boolean') state.shuffle = saved.shuffle;
@@ -2938,6 +3163,7 @@
       }
       $('animationsEnabled').addEventListener('change', () => {
         state.animations = $('animationsEnabled').checked;
+        state.animationsUser = state.animations;
         applyAnimations();
         savePlayerPrefs();
         if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
@@ -3029,6 +3255,9 @@
         updatePlayerControls();
         playNextTrack();
       });
+      audioPlayer.addEventListener('playing', updatePlayerControls);
+      audioPlayer.addEventListener('waiting', updatePlayerControls);
+      audioPlayer.addEventListener('stalled', updatePlayerControls);
       audioPlayer.addEventListener('error', () => {
         if (!state.nowPlaying || playerStreamRejected) return;
         $('playerStatus').textContent = 'Ошибка загрузки аудио';
@@ -3314,7 +3543,7 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
         if (name === 'favorites') {
           renderCollection('favorites');
-          state.favorites.slice(0, 5).forEach(preloadAudio);
+          state.favorites.slice(0, 2).forEach(preloadStream);
         }
         if (name === 'playlists') renderPlaylists();
       }
@@ -3495,7 +3724,7 @@
       function createTrackCard(track, collectionName = '') {
         const card = document.createElement('article');
         card.className = 'track-card';
-        card.addEventListener('pointerdown', () => preloadAudio(track), { passive: true });
+        card.addEventListener('pointerdown', () => preloadStream(track), { passive: true });
 
         const mainRow = document.createElement('div');
         mainRow.className = 'track-main-row';
@@ -3788,16 +4017,18 @@
           renderCollection('favorites');
           renderPlaylists();
           if (!silent && state.favorites.length > 0) {
-            state.favorites.slice(0, 5).forEach(preloadAudio);
+            state.favorites.slice(0, 2).forEach(preloadStream);
           }
         } catch (e) { if (!silent) notify(e.message); }
       }
       bindLyricsSheetControls();
       loadBackgroundSettings();
       attachCassetteGestures();
+      bindDeviceKeys();
+      bindVolumeFader();
       loadPlayerPrefs();
       loadAppData();
     })();
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6977170cc30d2c5',t:'MTc5NzE5MDg1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6977170cc30d2c5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6986863a8055175',t:'MTc5NzIwMDk2OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6986863a8055175',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a69b16a36d71c3ad',t:'MTc5NzIyOTA3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a69b16a36d71c3ad',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7132c65ed76e75e',t:'MTc5ODQ4ODI1OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7132c65ed76e75e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71383232b02a48f',t:'MTc5ODQ5MTgxMg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71383232b02a48f',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
