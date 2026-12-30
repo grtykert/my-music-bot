@@ -547,6 +547,7 @@ def apply_audio_effect(input_filename, effect):
     return output_filename
   raise RuntimeError("ffmpeg не создал файл с эффектом")
 def ydl_download_audio(track_url, outtmpl):
+  cookies = _yt_cookie_file()
   base = {
     "format": "bestaudio[protocol^=http]/bestaudio/best",
     "outtmpl": outtmpl,
@@ -558,7 +559,10 @@ def ydl_download_audio(track_url, outtmpl):
     "socket_timeout": 15,
     "retries": 2,
     "extractor_retries": 2,
+    "geo_bypass": True,
   }
+  if cookies:
+    base["cookiefile"] = cookies
   attempts = [
     {**base, "postprocessors": [
       {"key": "FFmpegThumbnailsConvertor", "format": "jpg"},
@@ -905,6 +909,211 @@ def fetch_lyrics_genius(title, uploader=""):
     print(f"[LYRICS] Genius: страница открылась, но текст не найден url={url[:120]}")
   return None
 
+def _azlyrics_slug(value):
+  # AZLyrics-слаг: транслит + только буквы/цифры без разделителей
+  # ("Blinding Lights" -> blindinglights, "Рапапам" -> rapapam).
+  return re.sub(r"[^a-z0-9]", "", _genius_slugify(value))
+
+def _azlyrics_artist_slugs(artist):
+  cleaned = _clean_lyrics_text(artist)
+  candidates = []
+  def add(value):
+    slug = _azlyrics_slug(value)
+    variants = []
+    if slug.startswith("the") and len(slug) > 3:
+      variants.append(slug[3:])  # AZLyrics отбрасывает «The» у артиста
+    variants.append(slug)
+    for variant in variants:
+      if variant and variant not in candidates:
+        candidates.append(variant)
+  if cleaned:
+    add(cleaned)
+    # Основной исполнитель из коллаборации: «Miyagi & Andy Panda» -> miyagi.
+    first = re.split(r"\s*(?:&|,|\+)\s*", cleaned, maxsplit=1)[0]
+    if first:
+      add(first)
+    words = cleaned.split()
+    if words:
+      add(words[0])
+  return candidates[:3]
+
+def _fetch_azlyrics_html(url, timeout=6, max_bytes=2 * 1024 * 1024):
+  request = urllib.request.Request(
+    url,
+    headers={
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml",
+      "Accept-Language": "en-US,en;q=0.9,ru;q=0.8",
+      "Referer": "https://www.azlyrics.com/",
+    },
+  )
+  try:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+      raw = response.read(max_bytes + 1)
+      if len(raw) > max_bytes:
+        print(f"[LYRICS-HTTP] azlyrics.com страница слишком большая url={url[:120]}")
+        return None
+      charset = response.headers.get_content_charset() or "utf-8"
+      final_url = response.geturl() or ""
+    page = raw.decode(charset, errors="replace")
+    if "b.azlyrics.com" in final_url or "unusual activity" in page.lower():
+      print(f"[LYRICS-HTTP] azlyrics.com проверка бота (challenge) url={url[:120]}")
+      return None
+    return page
+  except urllib.error.HTTPError as e:
+    # 404 на угаданном слаге — обычное дело, не шумим; остальное видно в логе.
+    if e.code != 404:
+      print(f"[LYRICS-HTTP] azlyrics.com HTTP {e.code} url={url[:120]}")
+    return None
+  except Exception as e:
+    print(f"[LYRICS-HTTP] azlyrics.com ошибка запроса: {e!r}")
+    return None
+
+def _parse_azlyrics_html(page):
+  """Текст песни на странице AZLyrics: блок после div.ringtone."""
+  if not page or "unusual activity" in page.lower():
+    return None
+  ringtone = re.search(r'<div class="ringtone">.*?</div>', page, flags=re.S | re.I)
+  start = ringtone.end() if ringtone else 0
+  div_match = re.search(r"<div[^>]*>", page[start:], flags=re.I)
+  if not div_match:
+    return None
+  content_start = start + div_match.end()
+  content_end = page.find("</div>", content_start)
+  if content_end < 0:
+    return None
+  block = page[content_start:content_end]
+  block = re.sub(r"<!--.*?-->", "", block, flags=re.S)
+  block = re.sub(r"<br\s*/?>", "\n", block, flags=re.I)
+  block = re.sub(r"</?(?:p|div|h\d)[^>]*>", "\n", block, flags=re.I)
+  block = re.sub(r"<[^>]+>", "", block)
+  lines = []
+  for raw_line in unescape(block).splitlines():
+    line = re.sub(r"\s+", " ", raw_line).strip()
+    if line:
+      lines.append(line)
+  text = "\n".join(lines).strip()
+  if len(text) < 40:
+    return None
+  return text[:12000]
+
+def _azlyrics_page_matches(page, expected_title):
+  """Проверяем по <title>, что страница именно этой песни (слаги могут совпасть случайно)."""
+  match = re.search(r"<title>(.*?)</title>", page or "", flags=re.S | re.I)
+  if not match:
+    return False
+  title_text = unescape(re.sub(r"<[^>]+>", " ", match.group(1))).strip()
+  title_text = re.sub(r"\s*(?:\||-)\s*(?:Lyrics at AZLyrics\.com|AZLyrics\.com)\s*$", "", title_text, flags=re.I)
+  core = title_text.split(" - ", 1)[1] if " - " in title_text else title_text
+  core = re.sub(r"(?i)^текст песни\s*", "", core).strip()
+  core = re.sub(r"(?i)\s*lyrics\s*$", "", core).strip().strip("\"«»")
+  return (_text_match_ratio(expected_title, core) >= 0.75
+          or _text_match_ratio(expected_title, title_text) >= 0.75)
+
+def fetch_lyrics_azlyrics(title, uploader=""):
+  """Plain-текст с AZLyrics (без таймкодов; тайминги даст whisper-выравнивание).
+
+  Сначала угадываем прямой слаг песни, если не угадали (частый случай для
+  русских названий — там числовой ID вроде 1883839.html) — берём страницу
+  артиста и выбираем песню по названию ссылки.
+  """
+  artist, name = split_artist_title(title, uploader)
+  if not name:
+    return None
+  song_slug = _azlyrics_slug(name)
+  artist_slugs = _azlyrics_artist_slugs(artist)
+  attempted = []
+  def try_url(url):
+    if url in attempted:
+      return None
+    attempted.append(url)
+    page = _fetch_azlyrics_html(url, timeout=6)
+    if not page:
+      return None
+    if not _azlyrics_page_matches(page, name):
+      print(f"[LYRICS] AZLyrics: страница не той песни url={url[:120]}")
+      return None
+    text = _parse_azlyrics_html(page)
+    if text:
+      print(f"[LYRICS] AZLyrics: {artist} - {name} | url={url[:120]}")
+      return text
+    print(f"[LYRICS] AZLyrics: страница открылась, но текст не найден url={url[:120]}")
+    return None
+  for slug in artist_slugs[:2]:
+    if slug and song_slug:
+      text = try_url(f"https://www.azlyrics.com/lyrics/{slug}/{song_slug}.html")
+      if text:
+        return text
+  for slug in artist_slugs[:2]:
+    if not slug:
+      continue
+    page = _fetch_azlyrics_html(f"https://www.azlyrics.com/{slug[0]}/{slug}.html", timeout=6)
+    if not page:
+      continue
+    best = None
+    link_re = re.compile(r'<a\b[^>]*href=["\'](/lyrics/[^"\']+\.html)["\'][^>]*>(.*?)</a>', flags=re.S | re.I)
+    for link_match in link_re.finditer(page):
+      href = link_match.group(1)
+      if not href.startswith(f"/lyrics/{slug}/"):
+        continue
+      link_text = re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", link_match.group(2)))).strip().strip("\"«»")
+      if not link_text:
+        continue
+      score = _text_match_ratio(name, link_text)
+      if best is None or score > best[0]:
+        best = (score, href)
+    if best and best[0] >= 0.85:
+      text = try_url("https://www.azlyrics.com" + best[1])
+      if text:
+        return text
+  return None
+
+def _fetch_plain_lyrics_parallel(title, artist=""):
+  """Plain-источники параллельно: lyrics.ovh, AZLyrics и Genius.
+
+  Источники друг другу не мешают: каждый только возвращает текст или None,
+  общий результат выбирает арбитр по приоритету azlyrics > genius > lyrics.ovh.
+  Ждём максимум 10 секунд и берём то, что успело прийти.
+  Возвращает (plain, source).
+  """
+  def via_lyrics_ovh():
+    ovh_artist, ovh_title = split_artist_title(title, artist)
+    if not ovh_artist or not ovh_title:
+      return None
+    data = _http_json(
+      "https://api.lyrics.ovh/v1/" + quote(ovh_artist, safe="") + "/" + quote(ovh_title, safe=""),
+      timeout=6,
+    )
+    if isinstance(data, dict) and data.get("lyrics"):
+      return str(data["lyrics"]).strip()[:12000] or None
+    return None
+  jobs = (
+    ("azlyrics", lambda: fetch_lyrics_azlyrics(title, artist)),
+    ("genius", lambda: fetch_lyrics_genius(title, artist)),
+    ("lyrics.ovh", via_lyrics_ovh),
+  )
+  pool = ThreadPoolExecutor(max_workers=3)
+  futures = {pool.submit(job): source for source, job in jobs}
+  results = {}
+  try:
+    for future in as_completed(futures, timeout=10):
+      source = futures[future]
+      try:
+        text = future.result()
+      except Exception as e:
+        print(f"[LYRICS] {source} упал с ошибкой: {e!r}")
+        continue
+      if text:
+        results[source] = str(text)[:12000]
+  except Exception as e:
+    print(f"[LYRICS] параллельный поиск plain-текстов: {e!r} (беру что успело прийти)")
+  finally:
+    pool.shutdown(wait=False)
+  for source in ("azlyrics", "genius", "lyrics.ovh"):
+    if results.get(source):
+      return results[source], source
+  return None, "lyrics"
+
 def _text_match_ratio(target, candidate):
   from difflib import SequenceMatcher
   target_norm = norm_text(target)
@@ -1184,15 +1393,9 @@ def fetch_lyrics_detailed(title, uploader="", duration=None):
   """Возвращает (plain, synced, реальная длительность источника)."""
   artist, name = split_artist_title(title, uploader)
   plain, synced, real_duration = _lrclib_search_detailed(name, artist, duration)
-  if not plain and not synced and artist and name:
-    try:
-      data = _http_json("https://api.lyrics.ovh/v1/" + quote(artist, safe="") + "/" + quote(name, safe=""), timeout=6)
-      if isinstance(data, dict) and data.get("lyrics"):
-        plain = str(data["lyrics"]).strip()[:12000]
-    except Exception as e:
-      print(f"lyrics.ovh недоступен: {e!r}")
   if not plain and not synced:
-    plain = fetch_lyrics_genius(title, uploader) or None
+    plain, _plain_source = _fetch_plain_lyrics_parallel(title, uploader)
+    plain = plain or None
   if not plain and not synced:
     plain = fetch_lyrics_lyricscom(title, uploader) or None
   return plain, synced, real_duration
@@ -2880,6 +3083,8 @@ def soundcloud_search(query, count=30, search_type="track", strict=True):
       jobs.append((value, "soundcloud", pool.submit(_sc_flat_search, value, count)))
     for value in queries[:3]:
       jobs.append((value, "audius", pool.submit(_audius_flat_search, value, min(count, 50), True)))
+    for value in queries[:2]:
+      jobs.append((value, "youtube", pool.submit(_youtube_flat_search, value, min(count, 15))))
     jobs.append((queries[0], "internet_archive", pool.submit(_internet_archive_flat_search, queries[0], min(count, 15))))
     for value, source_name, future in jobs:
       try:
@@ -2890,7 +3095,7 @@ def soundcloud_search(query, count=30, search_type="track", strict=True):
   merged = dedupe_tracks(raw_tracks)
   scored = score_tracks(merged, queries)
   if not scored and errors:
-    raise RuntimeError("Поиск не удался ни в SoundCloud, ни в Audius, ни в Internet Archive") from errors[0]
+    raise RuntimeError("Поиск не удался ни в SoundCloud, ни в Audius, ни в YouTube, ни в Internet Archive") from errors[0]
   if str(search_type).lower() != "author":
     if strict:
       strict_scored = [
@@ -4674,6 +4879,80 @@ def best_soundcloud_thumbnail(info):
       url = url.replace("-large.", "-t500x500.")
       return url[:1000]
   return ""
+def best_thumbnail(info):
+  """Общая поддержка обложек: SoundCloud (sndcdn) и YouTube (ytimg)."""
+  if not isinstance(info, dict):
+    return ""
+  candidates = []
+  for key in ("thumbnail", "artwork_url"):
+    if info.get(key):
+      candidates.append(info[key])
+  for item in (info.get("thumbnails") or []):
+    if isinstance(item, dict) and item.get("url"):
+      candidates.append(item["url"])
+  for candidate in reversed(candidates):
+    url = str(candidate).strip()
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+      continue
+    if "sndcdn.com" in host or "soundcloud.com" in host:
+      url = url.replace("-large.", "-t500x500.")
+      return url[:1000]
+    if "ytimg.com" in host or "youtube.com" in host:
+      return url[:1000]
+  return ""
+def _yt_cookie_file():
+  """Путь к cookies.txt для yt-dlp (Netscape-формат), если задан YT_COOKIES_FILE.
+
+  YouTube с серверных IP часто отвечает «Sign in to confirm you're not a bot».
+  Подключение cookies из браузера (через extension или экспорт) fix-ит это.
+  """
+  path = str(os.environ.get("YT_COOKIES_FILE") or "").strip()
+  return path if path and os.path.exists(path) else ""
+def _youtube_opts(base):
+  """Общие yt-dlp-настройки для YouTube с опциональным подключением cookies."""
+  opts = dict(base)
+  cookies = _yt_cookie_file()
+  if cookies:
+    opts["cookiefile"] = cookies
+  # Попытка обойти гео-ограничения видео/треков.
+  opts.setdefault("geo_bypass", True)
+  return opts
+def resolve_youtube_metadata(track_url):
+  options = _youtube_opts({
+    "quiet": True, "no_warnings": True, "noplaylist": True,
+    "skip_download": True, "socket_timeout": 15,
+    "retries": 1, "extractor_retries": 1,
+  })
+  with yt_dlp.YoutubeDL(options) as ydl:
+    return ydl.extract_info(track_url, download=False)
+def _youtube_flat_search(query, count=30):
+  ydl_opts = _youtube_opts({
+    "extract_flat": True, "quiet": True, "no_warnings": True,
+    "socket_timeout": 15, "retries": 1, "extractor_retries": 1,
+    "ignoreerrors": True, "skip_download": True,
+  })
+  with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+    result = ydl.extract_info(f"ytsearch{count}:{query}", download=False)
+  tracks = []
+  for item in ((result or {}).get("entries") or []):
+    if not item:
+      continue
+    url = entry_url(item)
+    if not url:
+      continue
+    normalized = normalize_miniapp_track({
+      "url": url,
+      "title": item.get("title"),
+      "uploader": item.get("uploader") or item.get("channel") or item.get("artist"),
+      "thumbnail": best_thumbnail(item),
+      "duration": item.get("duration"),
+      "source": "youtube",
+    })
+    if normalized:
+      tracks.append(normalized)
+  return tracks
 def normalize_miniapp_track(raw):
   if not isinstance(raw, dict):
     return None
@@ -4685,7 +4964,8 @@ def normalize_miniapp_track(raw):
   is_soundcloud = host == "soundcloud.com" or host.endswith(".soundcloud.com")
   is_audius = host == "audius.co" or host.endswith(".audius.co")
   is_archive = host in ("archive.org", "www.archive.org") and parsed.path.startswith("/details/")
-  inferred_source = "internet_archive" if is_archive else "audius" if is_audius else "soundcloud" if is_soundcloud else ""
+  is_youtube = host in ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com")
+  inferred_source = "internet_archive" if is_archive else "audius" if is_audius else "youtube" if is_youtube else "soundcloud" if is_soundcloud else ""
   source = str(raw.get("source") or inferred_source).lower()
   if source == "soundcloud" and not is_soundcloud:
     return None
@@ -4693,7 +4973,9 @@ def normalize_miniapp_track(raw):
     return None
   if source == "internet_archive" and not is_archive:
     return None
-  if source not in ("soundcloud", "audius", "internet_archive"):
+  if source == "youtube" and not is_youtube:
+    return None
+  if source not in ("soundcloud", "audius", "internet_archive", "youtube"):
     return None
   thumbnail = str(raw.get("thumbnail") or "").strip()[:1000]
   thumb_parsed = urlparse(thumbnail)
@@ -4947,6 +5229,48 @@ def get_audius_stream_url(track_id, expected_track=None):
   if candidate:
     _validate_stream_metadata(expected_track, candidate, "Audius")
   return f"{AUDIUS_API_BASE}/tracks/{track_id}/stream"
+def get_youtube_stream_url(track):
+  track_url = str((track or {}).get("url") or "").strip()
+  if not track_url:
+    raise RuntimeError("Не указана ссылка YouTube")
+  now = time.time()
+  with stream_cache_lock:
+    cached = stream_url_cache.get(track_url)
+    if cached and len(cached) >= 3 and now - cached[1] < STREAM_CACHE_TTL:
+      _validate_stream_metadata(track, cached[2], "YouTube")
+      return cached[0]
+    if cached:
+      stream_url_cache.pop(track_url, None)
+  options = _youtube_opts({
+    "format": "bestaudio[protocol^=http]/bestaudio/best",
+    "quiet": True, "no_warnings": True, "noplaylist": True,
+    "skip_download": True, "socket_timeout": 15,
+    "retries": 1, "extractor_retries": 1,
+  })
+  with yt_dlp.YoutubeDL(options) as ydl:
+    info = ydl.extract_info(track_url, download=False)
+  if not isinstance(info, dict):
+    raise RuntimeError("YouTube не вернул метаданные выбранного трека")
+  _validate_stream_metadata(track, info, "YouTube")
+  direct_url = info.get("url")
+  if not direct_url:
+    formats = info.get("requested_formats") or info.get("formats") or []
+    audio_formats = [f for f in formats if f.get("url") and f.get("acodec") not in (None, "none")]
+    if audio_formats:
+      audio_formats.sort(key=lambda f: (f.get("vcodec") == "none", f.get("abr") or 0), reverse=True)
+      direct_url = audio_formats[0]["url"]
+  if not direct_url or urlparse(direct_url).scheme not in ("http", "https"):
+    raise RuntimeError("YouTube не вернул прямую ссылку на аудио")
+  cache_meta = {
+    "title": info.get("title"),
+    "uploader": info.get("uploader") or info.get("artist") or info.get("channel"),
+    "duration": info.get("duration"),
+  }
+  with stream_cache_lock:
+    stream_url_cache[track_url] = (direct_url, now, cache_meta)
+    if len(stream_url_cache) > 1000:
+      stream_url_cache.pop(next(iter(stream_url_cache)))
+  return direct_url
 def _get_track_stream_url_single(track):
   source = str((track or {}).get("source") or "soundcloud").lower()
   if source == "internet_archive":
@@ -4959,6 +5283,8 @@ def _get_track_stream_url_single(track):
     )
   if source == "soundcloud":
     return get_soundcloud_stream_url(track)
+  if source == "youtube":
+    return get_youtube_stream_url(track)
   raise RuntimeError(f"Неизвестный источник аудио: {source}")
 def _hydrate_stream_track(track):
   enriched = dict(track or {})
@@ -4987,6 +5313,17 @@ def _hydrate_stream_track(track):
       if candidate:
         enriched.update(candidate)
         return enriched
+    elif source == "youtube":
+      info = resolve_youtube_metadata(url)
+      if info:
+        enriched["title"] = str(info.get("title") or enriched.get("title") or "Без названия")[:180]
+        enriched["uploader"] = str(
+          info.get("uploader") or info.get("artist") or info.get("channel")
+          or enriched.get("uploader") or "Неизвестен"
+        )[:120]
+        if info.get("duration"):
+          enriched["duration"] = int(float(info["duration"]))
+        enriched["thumbnail"] = best_thumbnail(info) or enriched.get("thumbnail", "")
     else:
       info = resolve_soundcloud_metadata(url)
       if info:
@@ -5728,21 +6065,7 @@ def handle_miniapp_lyrics(handler, query_params):
         if plain:
           plain_source = "lrclib"
       if not plain:
-        fallback_artist, fallback_title = split_artist_title(title, artist)
-        if fallback_artist and fallback_title:
-          try:
-            fallback = _http_json(
-              "https://api.lyrics.ovh/v1/" + quote(fallback_artist, safe="") + "/" + quote(fallback_title, safe=""),
-              timeout=6,
-            )
-            if isinstance(fallback, dict) and fallback.get("lyrics"):
-              plain = str(fallback["lyrics"]).strip()[:12000]
-          except Exception as e:
-            print(f"lyrics.ovh недоступен: {e!r}")
-      if not plain:
-        plain = fetch_lyrics_genius(title, artist)
-        if plain:
-          plain_source = "genius"
+        plain, plain_source = _fetch_plain_lyrics_parallel(title, artist)
       if not plain:
         plain = fetch_lyrics_lyricscom(title, artist)
       if plain:
