@@ -2904,31 +2904,14 @@ def prepare_track_with_fallback(track, workdir, effect="none"):
     except Exception as e:
       errors.append(f"Internet Archive: {e}")
       print(f"Internet Archive не смог скачать «{track.get('title', '')}»: {e!r}")
+  elif source == "youtube":
+    try:
+      return prepare_track_file(track["url"], workdir, effect)
+    except Exception as e:
+      errors.append(f"YouTube: {e}")
+      print(f"YouTube не смог скачать «{track.get('title', '')}»: {e!r}")
   else:
     errors.append(f"Неизвестный источник: {source}")
-  if source != "audius":
-    try:
-      candidate = find_audius_match(track, require_download=True)
-      if candidate:
-        print(f"Audius: найден доступный вариант «{candidate['title']}» — {candidate['uploader']}")
-        return prepare_audius_track(candidate, workdir, effect)
-      errors.append("Audius: точное совпадение с разрешённым скачиванием не найдено")
-    except Exception as e:
-      errors.append(f"Audius: {e}")
-      print(f"Резервный поиск Audius завершился ошибкой: {e!r}")
-  if source != "internet_archive":
-    try:
-      candidate = find_internet_archive_match(track)
-      if candidate:
-        print(
-          f"Internet Archive: найден вариант «{candidate['title']}» — "
-          f"{candidate['uploader']} ({candidate.get('license_url', '')})"
-        )
-        return prepare_internet_archive_track(candidate, workdir, effect)
-      errors.append("Internet Archive: точное совпадение с подходящей открытой лицензией не найдено")
-    except Exception as e:
-      errors.append(f"Internet Archive: {e}")
-      print(f"Резервный поиск Internet Archive завершился ошибкой: {e!r}")
   raise RuntimeError("Не удалось получить аудио из доступных источников. " + " | ".join(errors[-3:]))
 def _fallback_track_match_score(reference, candidate):
   from difflib import SequenceMatcher
@@ -3081,11 +3064,8 @@ def soundcloud_search(query, count=30, search_type="track", strict=True):
   with ThreadPoolExecutor(max_workers=min(10, len(queries) * 2 + 3)) as pool:
     for value in queries:
       jobs.append((value, "soundcloud", pool.submit(_sc_flat_search, value, count)))
-    for value in queries[:3]:
-      jobs.append((value, "audius", pool.submit(_audius_flat_search, value, min(count, 50), True)))
     for value in queries[:2]:
       jobs.append((value, "youtube", pool.submit(_youtube_flat_search, value, min(count, 15))))
-    jobs.append((queries[0], "internet_archive", pool.submit(_internet_archive_flat_search, queries[0], min(count, 15))))
     for value, source_name, future in jobs:
       try:
         raw_tracks.extend(future.result() or [])
@@ -3095,7 +3075,7 @@ def soundcloud_search(query, count=30, search_type="track", strict=True):
   merged = dedupe_tracks(raw_tracks)
   scored = score_tracks(merged, queries)
   if not scored and errors:
-    raise RuntimeError("Поиск не удался ни в SoundCloud, ни в Audius, ни в YouTube, ни в Internet Archive") from errors[0]
+    raise RuntimeError("Поиск не удался ни в SoundCloud, ни в YouTube") from errors[0]
   if str(search_type).lower() != "author":
     if strict:
       strict_scored = [
