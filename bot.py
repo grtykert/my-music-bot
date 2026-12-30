@@ -2883,6 +2883,18 @@ def prepare_audius_track(track, workdir, effect="none"):
     audio_filename = ensure_telegram_audio(audio_filename)
   audio_filename = compress_audio_if_needed(audio_filename, thumbnail_filename)
   return info, audio_filename, thumbnail_filename
+def _is_youtube_bot_check_error(e):
+  """Проверка ошибки YouTube «Sign in to confirm you're not a bot»."""
+  return bool(e) and ("sign in to confirm" in str(e).lower() or "not a bot" in str(e).lower())
+def _print_youtube_cookies_hint(track_title=""):
+  suffix = f" «{track_title}»" if track_title else ""
+  print(
+    f"⚠️ YouTube блокирует скачивание{suffix}: «Sign in to confirm you're not a bot». "
+    "Это стандартная бот-проверка YouTube для серверных IP. "
+    "Решение: экспортуйте cookies браузера в формат Netscape (cookies.txt) "
+    "и задайте переменную окружения YT_COOKIES_FILE=/path/to/cookies.txt "
+    "при запуске бота. Подробности: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
+  )
 def prepare_track_with_fallback(track, workdir, effect="none"):
   source = str((track or {}).get("source") or "soundcloud").lower()
   errors = []
@@ -2910,6 +2922,8 @@ def prepare_track_with_fallback(track, workdir, effect="none"):
     except Exception as e:
       errors.append(f"YouTube: {e}")
       print(f"YouTube не смог скачать «{track.get('title', '')}»: {e!r}")
+      if _is_youtube_bot_check_error(e):
+        _print_youtube_cookies_hint(str(track.get("title") or ""))
   else:
     errors.append(f"Неизвестный источник: {source}")
   raise RuntimeError("Не удалось получить аудио из доступных источников. " + " | ".join(errors[-3:]))
@@ -3053,7 +3067,7 @@ def prepare_track_with_alternates(track, workdir, effect="none", fallback_tracks
   # Если трек не скачался и это SoundCloud — сначала попробуем YouTube-альтернативы,
   # затем остальные похожие варианты (SC + YT).
   source = str((track or {}).get("source") or "soundcloud").lower()
-  youtube_candidates = _youtube_alternative_tracks(track, max_candidates=3)
+  youtube_candidates = _youtube_alternative_tracks(track, max_candidates=5)
   tried_urls = {str((track or {}).get("url") or "").split("?")[0].rstrip("/")}
   for index, candidate in enumerate(youtube_candidates, start=2):
     candidate_url = str(candidate.get("url") or "")
@@ -4757,6 +4771,22 @@ def send_track(chat_id, track, effect="none", status_msg_id=None, user_id=None, 
       except Exception as e:
         print(f"file_id из кэша не сработал, качаем заново: {e}")
         audio_cache.pop(track_url, None)
+    # Stream-режим: не скачиваем аудио на сервер, отдаём Telegram прямой URL.
+    # Telegram скачает со своей инфраструктуры — слушаем в чате, не выходя.
+    # Эффекты (VIP) всё равно требуют скачивания и обработки.
+    if effect == "none":
+      try:
+        stream_url = get_track_stream_url(track)
+        try:
+          sent = bot.send_audio(
+            chat_id, stream_url, title=title, performer=uploader
+          )
+          finish_ok(title, uploader, delivered_track=track)
+          return
+        except Exception as e:
+          print(f"Stream-отправка по URL не сработала, падаем на скачивание: {e!r}")
+      except Exception as e:
+        print(f"Не удалось получить stream-URL для {track_url}: {e!r}")
     with download_slots:
       workdir = tempfile.mkdtemp(prefix="trk_")
       delivered_track, info, audio_filename, thumbnail_filename = prepare_track_with_alternates(
