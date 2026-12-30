@@ -2959,6 +2959,53 @@ def _fallback_track_match_score(reference, candidate):
   if ref_artist and candidate_artist and artist_ratio < 0.25 and not exact_title:
     return None
   return title_ratio * 100 + coverage * 12 + artist_ratio * 8 - duration_penalty
+def _youtube_alternative_tracks(track, max_candidates=3):
+  """Явный YouTube-поиск альтернатив для трека, который не скачался.
+
+  Используется, когда SoundCloud-трек упал (DRM, гео-блок, ошибка).
+  Возвращает YouTube-варианты с похожим названием, без строгой проверки автора.
+  """
+  title = str((track or {}).get("title") or "").strip()
+  uploader = str((track or {}).get("uploader") or "").strip()
+  if not title:
+    return []
+  artist, song = split_artist_title(title, uploader)
+  queries = []
+  for value in (
+    " ".join(part for part in (artist, song or title) if part).strip(),
+    song or title,
+    title,
+  ):
+    value = " ".join(str(value or "").split())
+    if value and value.casefold() not in {item.casefold() for item in queries}:
+      queries.append(value)
+  ranked = []
+  seen_urls = {str((track or {}).get("url") or "").split("?")[0].rstrip("/")}
+  for query in queries[:2]:
+    try:
+      candidates = _youtube_flat_search(query, 15)
+    except Exception as e:
+      print(f"YouTube-поиск альтернативы по «{query}» не удался: {e!r}")
+      continue
+    for item in candidates:
+      url = str(item.get("url") or "").split("?")[0].rstrip("/")
+      if not url or url in seen_urls:
+        continue
+      seen_urls.add(url)
+      item_title = str(item.get("title") or "").strip()
+      score = None
+      if item_title:
+        song_n = norm_text(song or title)
+        item_n = norm_text(item_title)
+        from difflib import SequenceMatcher
+        ratio = SequenceMatcher(None, song_n, item_n).ratio()
+        coverage = len(set(song_n.split()) & set(item_n.split())) / max(1, len(set(song_n.split())))
+        if ratio >= 0.75 or coverage >= 0.7:
+          score = ratio * 100 + coverage * 12
+      if score is not None:
+        ranked.append((score, item))
+  ranked.sort(key=lambda row: row[0], reverse=True)
+  return [item for _, item in ranked[:max_candidates]]
 def find_related_fallback_tracks(reference, candidates=None, max_candidates=3):
   source_candidates = list(candidates or [])
   ranked = []
@@ -3003,6 +3050,30 @@ def prepare_track_with_alternates(track, workdir, effect="none", fallback_tracks
   except Exception as e:
     errors.append(f"выбранный вариант: {e}")
     print(f"Выбранный вариант «{track.get('title', '')}» не скачался: {e!r}")
+  # Если трек не скачался и это SoundCloud — сначала попробуем YouTube-альтернативы,
+  # затем остальные похожие варианты (SC + YT).
+  source = str((track or {}).get("source") or "soundcloud").lower()
+  youtube_candidates = _youtube_alternative_tracks(track, max_candidates=3)
+  tried_urls = {str((track or {}).get("url") or "").split("?")[0].rstrip("/")}
+  for index, candidate in enumerate(youtube_candidates, start=2):
+    candidate_url = str(candidate.get("url") or "")
+    if candidate_url in tried_urls:
+      continue
+    tried_urls.add(candidate_url)
+    candidate_dir = os.path.join(workdir, f"candidate_{index}")
+    os.makedirs(candidate_dir, exist_ok=True)
+    try:
+      info, audio_filename, thumbnail_filename = prepare_track_with_fallback(
+        candidate, candidate_dir, effect
+      )
+      print(f"YouTube-альтернатива для «{track.get('title', '')}»: «{candidate.get('title', '')}»")
+      return candidate, info, audio_filename, thumbnail_filename
+    except Exception as e:
+      errors.append(f"youtube-альтернатива {index - 1}: {e}")
+      print(
+        f"Не удалось подготовить YouTube-альтернативу {index - 1} "
+        f"«{candidate.get('title', '')}»: {e!r}"
+      )
   related = find_related_fallback_tracks(
     track,
     candidates=fallback_tracks,
