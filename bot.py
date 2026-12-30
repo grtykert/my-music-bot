@@ -5310,6 +5310,59 @@ def get_audius_stream_url(track_id, expected_track=None):
   if candidate:
     _validate_stream_metadata(expected_track, candidate, "Audius")
   return f"{AUDIUS_API_BASE}/tracks/{track_id}/stream"
+_PIPED_INSTANCES = [
+  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.adminforge.de",
+  "https://pipedapi.reallyaweso.me",
+  "https://pipedapi.leptons.xyz",
+  "https://piapi.ggtyler.dev",
+  "https://pipedapi.lunar.icu",
+  "https://pipedapi.nosebs.ru",
+  "https://pipedapi.orangenet.cc",
+  "https://pipedapi.owo.si",
+  "https://pipedapi.drgns.space",
+  "https://pipedapi.ducks.party",
+]
+_PIPED_INSTANCE_CACHE = []
+_PIPED_INSTANCE_CACHE_TS = 0.0
+def _piped_instances():
+  """Активные Piped API-инстансы. Сначала список из cache, потом静态ный fallback."""
+  global _PIPED_INSTANCE_CACHE, _PIPED_INSTANCE_CACHE_TS
+  now = time.time()
+  if _PIPED_INSTANCE_CACHE and now - _PIPED_INSTANCE_CACHE_TS < 300:
+    return _PIPED_INSTANCE_CACHE
+  return list(_PIPED_INSTANCES)
+def _piped_stream_url(video_id):
+  """Получение прямого audio-URL для YouTube через Piped API.
+
+  Используется как fallback, когда yt-dlp падает с бот-проверкой
+  «Sign in to confirm you're not a bot». Piped-инстансы имеют чистые IP
+  и отдают прямой audio-URL без cookies.
+  """
+  video_id = str(video_id or "").strip()
+  if not video_id:
+    return ""
+  for instance in _piped_instances():
+    try:
+      payload = _http_json(
+        f"{instance}/streams/{quote(video_id)}",
+        timeout=8,
+      )
+      if isinstance(payload, dict):
+        audio_url = str(payload.get("url") or "").strip()
+        if audio_url and urlparse(audio_url).scheme in ("http", "https"):
+          meta = {
+            "title": payload.get("title"),
+            "uploader": payload.get("uploader") or payload.get("uploaderName"),
+            "duration": payload.get("duration"),
+          }
+          with stream_cache_lock:
+            stream_url_cache[video_id] = (audio_url, time.time(), meta)
+          return audio_url
+    except Exception as e:
+      print(f"Piped instance {instance} не сработал для {video_id}: {e!r}")
+      continue
+  return ""
 def get_youtube_stream_url(track):
   track_url = str((track or {}).get("url") or "").strip()
   if not track_url:
@@ -5328,8 +5381,19 @@ def get_youtube_stream_url(track):
     "skip_download": True, "socket_timeout": 15,
     "retries": 1, "extractor_retries": 1,
   })
-  with yt_dlp.YoutubeDL(options) as ydl:
-    info = ydl.extract_info(track_url, download=False)
+  try:
+    with yt_dlp.YoutubeDL(options) as ydl:
+      info = ydl.extract_info(track_url, download=False)
+  except Exception as yt_error:
+    # yt-dlp пал (бот-проверка, гео-блок) — пробуем Piped-fallback без cookies.
+    print(f"yt-dlp не смог получить YouTube stream для {track_url}: {yt_error!r}")
+    video_id = _youtube_video_id(track_url)
+    if video_id:
+      piped_url = _piped_stream_url(video_id)
+      if piped_url:
+        print(f"Piped-fallback сработал для {track_url}: {piped_url[:60]}")
+        return piped_url
+    raise RuntimeError(f"YouTube не удалось получить stream: {yt_error}")
   if not isinstance(info, dict):
     raise RuntimeError("YouTube не вернул метаданные выбранного трека")
   _validate_stream_metadata(track, info, "YouTube")
@@ -5352,6 +5416,25 @@ def get_youtube_stream_url(track):
     if len(stream_url_cache) > 1000:
       stream_url_cache.pop(next(iter(stream_url_cache)))
   return direct_url
+def _youtube_video_id(track_url):
+  parsed = urlparse(str(track_url or ""))
+  host = (parsed.hostname or "").lower()
+  path = parsed.path
+  if host == "youtu.be":
+    parts = [p for p in path.split("/") if p]
+    return parts[0] if parts else ""
+  if "youtube.com" in host or "youtube-nocookie.com" in host:
+    parts = [p for p in path.split("/") if p]
+    for i, part in enumerate(parts):
+      if part in ("watch", "embed", "shorts"):
+        if i + 1 < len(parts):
+          return parts[i + 1]
+      if part.startswith("v="):
+        return part[2:]
+    for part in parts:
+      if part.startswith("v="):
+        return part[2:]
+  return ""
 def _get_track_stream_url_single(track):
   source = str((track or {}).get("source") or "soundcloud").lower()
   if source == "internet_archive":
