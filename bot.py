@@ -2890,10 +2890,12 @@ def _print_youtube_cookies_hint(track_title=""):
   suffix = f" «{track_title}»" if track_title else ""
   print(
     f"⚠️ YouTube блокирует скачивание{suffix}: «Sign in to confirm you're not a bot». "
-    "Это стандартная бот-проверка YouTube для серверных IP. "
-    "Решение: экспортуйте cookies браузера в формат Netscape (cookies.txt) "
-    "и задайте переменную окружения YT_COOKIES_FILE=/path/to/cookies.txt "
-    "при запуске бота. Подробности: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
+    "Это стандартная бот-проверка YouTube для серверных IP. \n"
+    "Решение: экспортуйте cookies браузера в формат Netscape (cookies.txt). \n"
+    "Вариант 1 (файл на диске): задайте YT_COOKIES_FILE=/path/to/cookies.txt. \n"
+    "Вариант 2 (текст в переменной окружения, удобно для Render/Docker): "
+    "задайте YT_COOKIES_TEXT с содержимым cookies.txt. \n"
+    "Подробности: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
   )
 def prepare_track_with_fallback(track, workdir, effect="none"):
   source = str((track or {}).get("source") or "soundcloud").lower()
@@ -4984,13 +4986,27 @@ def best_thumbnail(info):
       return url[:1000]
   return ""
 def _yt_cookie_file():
-  """Путь к cookies.txt для yt-dlp (Netscape-формат), если задан YT_COOKIES_FILE.
+  """Путь к cookies.txt для yt-dlp (Netscape-формат).
+
+  Поддерживается два способа:
+  1. YT_COOKIES_FILE=/path/to/cookies.txt — путь к файлу на диске.
+  2. YT_COOKIES_TEXT="<текст cookies>" — сам текст cookies в переменной
+     окружения (удобно для Render/Docker/cloud, где не хочется uploadить
+     файл). Текст сохраняется в временный файл и используется как-обычно.
 
   YouTube с серверных IP часто отвечает «Sign in to confirm you're not a bot».
   Подключение cookies из браузера (через extension или экспорт) fix-ит это.
   """
   path = str(os.environ.get("YT_COOKIES_FILE") or "").strip()
-  return path if path and os.path.exists(path) else ""
+  if path and os.path.exists(path):
+    return path
+  text = str(os.environ.get("YT_COOKIES_TEXT") or "").strip()
+  if text and ".com" in text:
+    fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="yt_cookies_")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+      fh.write(text)
+    return tmp
+  return ""
 def _youtube_opts(base):
   """Общие yt-dlp-настройки для YouTube с опциональным подключением cookies."""
   opts = dict(base)
