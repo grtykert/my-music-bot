@@ -5026,8 +5026,43 @@ def _log_cookies_loaded(path, text=None):
     with open(path, "r", encoding="utf-8", errors="replace") as fh:
       lines = [ln for ln in fh.read().splitlines() if ln.strip()]
     print(f"✅ Cookies для YouTube подключены: файл={path}, строк={len(lines)}")
+    _analyze_cookies(lines)
   except OSError as e:
     print(f"⚠️ Cookies файл не читается ({path}): {e!r}")
+
+def _analyze_cookies(lines):
+  """Проверка cookies на полезность для YouTube: домены, ключевые cookie,
+  истёкшие записи."""
+  domains = {}
+  expired = 0
+  now = int(time.time())
+  key_cookies = {
+    "VISITOR_INFO1_LIVE", "YSC", "CONSENT", "SOCS",
+    "PREF", "VISITOR_PRIVACY_METADATAS", "__Secure-YEC",
+    "GPS", "YSC", "VISITOR_INFO1_LIVE", "YSC",
+  }
+  present = set()
+  for ln in lines:
+    if ln.startswith("#") or not ln.strip():
+      continue
+    parts = ln.split("\t")
+    if len(parts) < 7:
+      continue
+    domain = parts[0].strip().lstrip(".")
+    expiry = parts[4].strip()
+    name = parts[5].strip()
+    domains[domain] = domains.get(domain, 0) + 1
+    if name in key_cookies:
+      present.add(name)
+    if expiry.isdigit() and int(expiry) < now:
+      expired += 1
+  print(f"  Домены: {', '.join(f'{d} ({n})' for d, n in sorted(domains.items()))}")
+  print(f"  Ключевые cookies: {', '.join(sorted(present)) if present else 'НИКОЛЬКИХ'}")
+  print(f"  Истекших записей: {expired}")
+  if "youtube.com" not in domains:
+    print("  ⚠️ В файле нет cookies для youtube.com — скачивание YouTube не будет работать!")
+  elif expired == len([ln for ln in lines if not ln.startswith("#") and ln.strip() and len(ln.split(chr(9))) >= 7]):
+    print("  ⚠️ Все cookie истекали — нужно повторно экспортировать cookies из браузера.")
 
 def _log_cookies_missing():
   """Отладочная строка: cookies не найдены ни в YT_COOKIES_FILE, ни в YT_COOKIES_TEXT."""
