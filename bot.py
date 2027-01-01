@@ -4985,6 +4985,8 @@ def best_thumbnail(info):
     if "ytimg.com" in host or "youtube.com" in host:
       return url[:1000]
   return ""
+_cookies_logged = False
+
 def _yt_cookie_file():
   """Путь к cookies.txt для yt-dlp (Netscape-формат).
 
@@ -4997,16 +4999,43 @@ def _yt_cookie_file():
   YouTube с серверных IP часто отвечает «Sign in to confirm you're not a bot».
   Подключение cookies из браузера (через extension или экспорт) fix-ит это.
   """
+  global _cookies_logged
   path = str(os.environ.get("YT_COOKIES_FILE") or "").strip()
   if path and os.path.exists(path):
+    if not _cookies_logged:
+      _log_cookies_loaded(path)
+      _cookies_logged = True
     return path
   text = str(os.environ.get("YT_COOKIES_TEXT") or "").strip()
   if text and ".com" in text:
     fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="yt_cookies_")
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
       fh.write(text)
+    if not _cookies_logged:
+      _log_cookies_loaded(tmp, text)
+      _cookies_logged = True
     return tmp
+  if not _cookies_logged:
+    _log_cookies_missing()
+    _cookies_logged = True
   return ""
+
+def _log_cookies_loaded(path, text=None):
+  """Отладочная строка: cookies приняты — что и в каком объёме."""
+  try:
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+      lines = [ln for ln in fh.read().splitlines() if ln.strip()]
+    print(f"✅ Cookies для YouTube подключены: файл={path}, строк={len(lines)}")
+  except OSError as e:
+    print(f"⚠️ Cookies файл не читается ({path}): {e!r}")
+
+def _log_cookies_missing():
+  """Отладочная строка: cookies не найдены ни в YT_COOKIES_FILE, ни в YT_COOKIES_TEXT."""
+  print(
+    "⚠️ Cookies для YouTube НЕ подключены: "
+    "не задан YT_COOKIES_FILE и YT_COOKIES_TEXT пуст/отсутствует. "
+    "На Render добавьте переменную YT_COOKIES_TEXT со всем содержимым cookies.txt."
+  )
 def _youtube_opts(base):
   """Общие yt-dlp-настройки для YouTube с опциональным подключением cookies."""
   opts = dict(base)
