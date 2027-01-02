@@ -5032,22 +5032,30 @@ def _log_cookies_loaded(path, text=None):
 
 def _analyze_cookies(lines):
   """Проверка cookies на полезность для YouTube: домены, ключевые cookie,
-  истёкшие записи."""
+  истёкшие записи. HttpOnly-cookies (#HttpOnly_...) учитываются."""
   domains = {}
   expired = 0
   now = int(time.time())
   key_cookies = {
     "VISITOR_INFO1_LIVE", "YSC", "CONSENT", "SOCS",
     "PREF", "VISITOR_PRIVACY_METADATAS", "__Secure-YEC",
-    "GPS", "YSC", "VISITOR_INFO1_LIVE", "YSC",
+    "VISITOR_INFO1_LIVE", "YSC", "GPS",
   }
   present = set()
+  total_cookie_lines = 0
   for ln in lines:
-    if ln.startswith("#") or not ln.strip():
+    if not ln.strip():
       continue
-    parts = ln.split("\t")
+    # HttpOnly cookies: "#HttpOnly_.domain\tTRUE\t/..."
+    work = ln
+    if work.startswith("#HttpOnly_"):
+      work = work[len("#HttpOnly_"):]
+    elif work.startswith("#"):
+      continue
+    parts = work.split("\t")
     if len(parts) < 7:
       continue
+    total_cookie_lines += 1
     domain = parts[0].strip().lstrip(".")
     expiry = parts[4].strip()
     name = parts[5].strip()
@@ -5061,7 +5069,7 @@ def _analyze_cookies(lines):
   print(f"  Истекших записей: {expired}")
   if "youtube.com" not in domains:
     print("  ⚠️ В файле нет cookies для youtube.com — скачивание YouTube не будет работать!")
-  elif expired == len([ln for ln in lines if not ln.startswith("#") and ln.strip() and len(ln.split(chr(9))) >= 7]):
+  elif total_cookie_lines and expired == total_cookie_lines:
     print("  ⚠️ Все cookie истекали — нужно повторно экспортировать cookies из браузера.")
 
 def _log_cookies_missing():
