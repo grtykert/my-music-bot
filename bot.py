@@ -5071,6 +5071,12 @@ def _analyze_cookies(lines):
     print("  ⚠️ В файле нет cookies для youtube.com — скачивание YouTube не будет работать!")
   elif total_cookie_lines and expired == total_cookie_lines:
     print("  ⚠️ Все cookie истекали — нужно повторно экспортировать cookies из браузера.")
+  # Критичные cookies для бот-проверки YouTube
+  missing_critical = {"VISITOR_INFO1_LIVE", "YSC", "CONSENT"} - present
+  if "youtube.com" in domains and missing_critical:
+    print(f"  ⚠️ Отсутствуют критичные cookies для YouTube: {', '.join(sorted(missing_critical))}. "
+          "YouTube не пройдёт бот-проверку. Загляните в youtube.com (обязательно войдите в аккаунт, "
+          "просмотрите 1-2 видео) и повторно экспортируйте cookies через Cookie-Editor.")
 
 def _log_cookies_missing():
   """Отладочная строка: cookies не найдены ни в YT_COOKIES_FILE, ни в YT_COOKIES_TEXT."""
